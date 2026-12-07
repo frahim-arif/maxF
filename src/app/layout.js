@@ -1,14 +1,18 @@
 import "./globals.css";
+import Navbar from "../Components/Navbar";
 
 export const metadata = {
-  title: "Maxpay | Admin Panel",
+  title: "Maxpay | Recharge & Financial Services",
   description: "Maxpay Recharge and Financial Services Platform",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Navbar />
+        {children}
+      </body>
     </html>
   );
 }
