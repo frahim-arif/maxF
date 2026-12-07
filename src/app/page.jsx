@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import logo from "./images/logo.png";
+import logo from "../images/logo.png";
 import {
   Smartphone,
   Tv,
