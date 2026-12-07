@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import logo from "../images/logo.png";
 import {
   Menu,
   X,
@@ -93,16 +94,15 @@ export default function Navbar() {
     <nav className="sticky top-0 z-50 border-b border-[#0B2B2F]/10 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6">
         {/* Logo */}
-        <Link href="/" className={`flex items-center rounded-lg ${focus}`}>
-          <Image
-            src="/log.png"
-            alt="RechargeF"
-            width={110}
-            height={25}
-            className="h-auto w-[96px] object-contain sm:w-[110px]"
-            priority
-          />
-        </Link>
+<Link href="/" className={`flex items-center rounded-lg ${focus}`}>
+  <Image
+    src={logo}
+    alt="MaxPay"
+    height={36}
+    className="h-8 w-auto object-contain sm:h-9"
+    priority
+  />
+</Link>
 
         {/* Desktop links */}
         <div className="hidden items-center gap-1 md:flex">
