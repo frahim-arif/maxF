@@ -23,7 +23,7 @@ export default function AdminDmtPage() {
       setLoading(true);
 
       const response = await axios.get(
-  "http://localhost:5000/api/admin/dmt"
+  "https://maxpayb.onrender.com/api/admin/dmt"
 );
 
       setTransactions(response.data.transactions || []);

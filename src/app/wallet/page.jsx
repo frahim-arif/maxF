@@ -4,8 +4,8 @@
 import { useEffect, useState } from "react";
 import Sidebar from "../../Components/Sidebar";
 
-const API = "http://localhost:5000/api";
-const SERVER_URL = "http://localhost:5000";
+const API = "https://maxpayb.onrender.com/api";
+const SERVER_URL = "https://maxpayb.onrender.com";
 
 export default function WalletPage() {
   const [user, setUser] = useState(null);

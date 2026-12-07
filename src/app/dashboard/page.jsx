@@ -51,7 +51,7 @@ export default function DashboardPage() {
       setErrorMessage("");
 
       const response = await axios.get(
-        `http://localhost:5000/api/transactions/all/${userId}`,
+        `https://maxpayb.onrender.com/api/transactions/all/${userId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
