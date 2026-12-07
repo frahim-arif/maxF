@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 const API = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+  process.env.NEXT_PUBLIC_API_URL || "https://maxpayb.onrender.com/api"
 ).replace(/\/+$/, "");
 
 const SERVER_URL = API.replace(/\/api$/i, "");

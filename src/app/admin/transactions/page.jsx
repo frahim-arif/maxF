@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Search, BadgeDollarSign } from "lucide-react";
 
-const API = "http://localhost:5000/api";
+const API = "https://maxpayb.onrender.com/api";
 
 export default function AdminTransactionsPage() {
   const [transactions, setTransactions] = useState([]);
