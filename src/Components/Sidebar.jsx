@@ -2,7 +2,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -16,6 +15,7 @@ import {
   Landmark,
   FileText,
   ChevronRight,
+  BadgePercent,
 } from "lucide-react";
 
 const menuItems = [
@@ -25,6 +25,7 @@ const menuItems = [
   { name: "BBPS", path: "/bbps", icon: FileText },
   { name: "Wallet", path: "/wallet", icon: Wallet },
   { name: "Transactions", path: "/transactions", icon: Receipt },
+  { name: "My Commission", path: "/my-commission", icon: BadgePercent },
 ];
 
 export default function Sidebar({ isOpen = false, onClose = () => {} }) {
@@ -67,10 +68,6 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
     >
       {/* BRAND */}
       <div className="flex h-[82px] shrink-0 items-center justify-between border-b border-white/10 px-6">
-
-      
-
-        {/* Mobile Close */}
         <button
           onClick={onClose}
           aria-label="Close navigation"
@@ -78,14 +75,11 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
         >
           <X size={21} />
         </button>
-
       </div>
 
       {/* USER PROFILE */}
       <div className="mx-4 mt-5 rounded-xl border border-white/10 bg-white/[0.04] p-4">
-
         <div className="flex items-center gap-3">
-
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white">
             {user?.name?.trim()?.charAt(0)?.toUpperCase() || "M"}
           </div>
@@ -99,37 +93,28 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
               Maxpay Customer
             </p>
           </div>
-
         </div>
-
       </div>
 
       {/* WALLET BALANCE */}
       <div className="mx-4 mt-4 rounded-xl border border-blue-400/20 bg-gradient-to-br from-blue-600/20 to-indigo-600/10 p-4">
-
         <div className="flex items-center gap-2 text-blue-200">
           <Wallet size={17} />
-
-          <p className="text-xs font-semibold">
-            Wallet Balance
-          </p>
+          <p className="text-xs font-semibold">Wallet Balance</p>
         </div>
 
         <h2 className="mt-2 text-2xl font-extrabold text-white">
           ₹ {Number(user?.wallet || 0).toLocaleString("en-IN")}
         </h2>
-
       </div>
 
       {/* NAVIGATION */}
       <nav className="flex-1 px-4 py-7">
-
         <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[1.8px] text-slate-500">
           Main Navigation
         </p>
 
         <div className="space-y-1.5">
-
           {menuItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
@@ -150,7 +135,6 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
                   }
                 `}
               >
-
                 <Icon
                   size={19}
                   strokeWidth={active ? 2.3 : 1.8}
@@ -161,20 +145,15 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
                 </span>
 
                 {active && <ChevronRight size={16} />}
-
               </Link>
             );
           })}
-
         </div>
-
       </nav>
 
       {/* FOOTER */}
       <div className="shrink-0 border-t border-white/10 p-4">
-
         <div className="mb-3 rounded-xl bg-white/[0.04] p-3">
-
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
 
@@ -186,7 +165,6 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
           <p className="mt-1.5 text-[11px] text-slate-500">
             Maxpay Customer Portal
           </p>
-
         </div>
 
         <button
@@ -196,9 +174,7 @@ export default function Sidebar({ isOpen = false, onClose = () => {} }) {
           <LogOut size={18} />
           Logout
         </button>
-
       </div>
-
     </aside>
   );
 }
