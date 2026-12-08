@@ -11,17 +11,18 @@ export default function RegisterPage() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
-
-  const [otpSent, setOtpSent] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSendOTP = async (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
 
+    const normalizedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (name.trim().length < 2) {
+    if (normalizedName.length < 2) {
       alert("Please enter your full name");
       return;
     }
@@ -31,58 +32,47 @@ export default function RegisterPage() {
       return;
     }
 
-    try {
-      setLoading(true);
-
-      const response = await api.post("/auth/send-otp", {
-        email: normalizedEmail,
-        purpose: "register",
-      });
-
-      if (response.data.success) {
-        setEmail(normalizedEmail);
-        setOtpSent(true);
-        alert("OTP sent successfully. Please check your email.");
-      }
-    } catch (error) {
-      alert(
-        error.response?.data?.message || "Unable to send OTP"
-      );
-    } finally {
-      setLoading(false);
+    if (password.length < 8) {
+      alert("Password must be at least 8 characters");
+      return;
     }
-  };
 
-  const handleVerifyOTP = async (e) => {
-    e.preventDefault();
-
-    if (!/^\d{6}$/.test(otp)) {
-      alert("Enter valid 6-digit OTP");
+    if (password !== confirmPassword) {
+      alert("Passwords do not match");
       return;
     }
 
     try {
       setLoading(true);
 
-      const response = await api.post("/auth/verify-otp", {
-        email: email.trim().toLowerCase(),
-        otp,
-        name: name.trim(),
+      const response = await api.post("/auth/register", {
+        name: normalizedName,
+        email: normalizedEmail,
+        password,
       });
 
       if (response.data.success) {
-        localStorage.setItem("token", response.data.token);
-        localStorage.setItem(
-          "user",
-          JSON.stringify(response.data.user)
-        );
+        if (response.data.token) {
+          localStorage.setItem("token", response.data.token);
+        }
+
+        if (response.data.user) {
+          localStorage.setItem(
+            "user",
+            JSON.stringify(response.data.user)
+          );
+        }
 
         alert("Registration successful!");
-        router.push("/dashboard");
+
+        router.replace(
+          response.data.token ? "/dashboard" : "/login"
+        );
       }
     } catch (error) {
       alert(
-        error.response?.data?.message || "OTP verification failed"
+        error.response?.data?.message ||
+        "Registration failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -91,22 +81,20 @@ export default function RegisterPage() {
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
-      <div className="w-full max-w-md rounded-2xl shadow-lg p-8 bg-white">
+      <div className="w-full max-w-md rounded-2xl shadow-lg p-6 sm:p-8 bg-white">
 
         <h1 className="text-3xl font-bold text-center text-blue-600">
           Create Account
         </h1>
 
         <p className="text-center text-gray-500 mt-2">
-          Register with your email address
+          Register with your email and password
         </p>
 
-        <form
-          onSubmit={otpSent ? handleVerifyOTP : handleSendOTP}
-          className="mt-8 space-y-5"
-        >
+        <form onSubmit={handleRegister} className="mt-8 space-y-5">
+
           <div>
-            <label className="block mb-2 font-medium">
+            <label className="block mb-2 font-medium text-gray-700">
               Full Name
             </label>
 
@@ -114,16 +102,17 @@ export default function RegisterPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Enter your name"
-              disabled={otpSent || loading}
+              placeholder="Enter your full name"
+              autoComplete="name"
               required
               minLength={2}
+              disabled={loading}
               className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
             />
           </div>
 
           <div>
-            <label className="block mb-2 font-medium">
+            <label className="block mb-2 font-medium text-gray-700">
               Email Address
             </label>
 
@@ -133,63 +122,65 @@ export default function RegisterPage() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter your email address"
               autoComplete="email"
-              disabled={otpSent || loading}
               required
+              disabled={loading}
               className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
             />
           </div>
 
-          {otpSent && (
-            <div>
-              <label className="block mb-2 font-medium">
-                Enter 6-Digit OTP
-              </label>
+          <div>
+            <label className="block mb-2 font-medium text-gray-700">
+              Password
+            </label>
 
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={otp}
-                onChange={(e) =>
-                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                placeholder="Enter OTP received by email"
-                autoComplete="one-time-code"
-                required
-                className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
-              />
+            <input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              disabled={loading}
+              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+            />
+          </div>
 
-              <p className="text-sm text-gray-500 mt-2">
-                OTP is valid for 5 minutes. Check your inbox and spam folder.
-              </p>
-            </div>
-          )}
+          <div>
+            <label className="block mb-2 font-medium text-gray-700">
+              Confirm Password
+            </label>
+
+            <input
+              type={showPassword ? "text" : "password"}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Enter password again"
+              autoComplete="new-password"
+              required
+              disabled={loading}
+              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              checked={showPassword}
+              onChange={(e) => setShowPassword(e.target.checked)}
+              className="h-4 w-4"
+            />
+            Show password
+          </label>
 
           <button
             type="submit"
             disabled={loading}
             className="w-full bg-blue-600 text-white py-3 rounded-xl text-lg font-semibold hover:bg-blue-700 transition disabled:opacity-60"
           >
-            {loading
-              ? "Please wait..."
-              : otpSent
-              ? "Verify OTP & Register"
-              : "Send Email OTP"}
+            {loading ? "Creating Account..." : "Create Account"}
           </button>
 
-          {otpSent && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setOtpSent(false);
-                setOtp("");
-              }}
-              className="w-full border border-gray-300 py-3 rounded-xl font-medium disabled:opacity-60"
-            >
-              Change Email Address
-            </button>
-          )}
         </form>
 
         <p className="text-center text-gray-500 mt-6">
