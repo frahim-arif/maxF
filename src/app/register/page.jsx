@@ -2,77 +2,81 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
 import api from "@/lib/api";
 
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    mobile: "",
+    password: "",
+    confirmPassword: "",
+  });
+
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleRegister = async (e) => {
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((prev) => ({
+      ...prev,
+      [name]:
+        name === "mobile"
+          ? value.replace(/\D/g, "").slice(0, 10)
+          : value,
+    }));
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
 
-    const normalizedName = name.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (normalizedName.length < 2) {
-      alert("Please enter your full name");
-      return;
+    if (form.name.trim().length < 2) {
+      return setError("Please enter your full name.");
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      alert("Enter a valid email address");
-      return;
+    if (!/^[6-9]\d{9}$/.test(form.mobile)) {
+      return setError("Enter a valid 10-digit mobile number.");
     }
 
-    if (password.length < 8) {
-      alert("Password must be at least 8 characters");
-      return;
+    if (form.password.length < 8) {
+      return setError("Password must be at least 8 characters.");
     }
 
-    if (password !== confirmPassword) {
-      alert("Passwords do not match");
-      return;
+    if (form.password !== form.confirmPassword) {
+      return setError("Passwords do not match.");
     }
 
     try {
       setLoading(true);
 
       const response = await api.post("/auth/register", {
-        name: normalizedName,
-        email: normalizedEmail,
-        password,
+        name: form.name.trim(),
+        mobile: form.mobile,
+        password: form.password,
       });
 
-      if (response.data.success) {
-        if (response.data.token) {
-          localStorage.setItem("token", response.data.token);
-        }
+      const data = response.data;
 
-        if (response.data.user) {
-          localStorage.setItem(
-            "user",
-            JSON.stringify(response.data.user)
-          );
-        }
-
-        alert("Registration successful!");
-
-        router.replace(
-          response.data.token ? "/dashboard" : "/login"
-        );
+      if (!data.success || !data.token) {
+        throw new Error(data.message || "Registration failed.");
       }
-    } catch (error) {
-      alert(
-        error.response?.data?.message ||
-        "Registration failed. Please try again."
+
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        err.message ||
+        "Unable to register. Please try again."
       );
     } finally {
       setLoading(false);
@@ -80,119 +84,120 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
-      <div className="w-full max-w-md rounded-2xl shadow-lg p-6 sm:p-8 bg-white">
+    <main className="min-h-screen flex items-center justify-center bg-slate-950 px-4 py-10">
+      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.06] p-7 shadow-2xl backdrop-blur-xl">
+        <div className="mb-7 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-2xl font-black text-white">
+            M
+          </div>
 
-        <h1 className="text-3xl font-bold text-center text-blue-600">
-          Create Account
-        </h1>
+          <h1 className="text-3xl font-bold text-white">Create Account</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            Register with your mobile number
+          </p>
+        </div>
 
-        <p className="text-center text-gray-500 mt-2">
-          Register with your email and password
-        </p>
-
-        <form onSubmit={handleRegister} className="mt-8 space-y-5">
-
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block mb-2 font-medium text-gray-700">
+            <label className="mb-2 block text-sm font-medium text-slate-300">
               Full Name
             </label>
-
             <input
+              name="name"
               type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter your full name"
               autoComplete="name"
+              placeholder="Enter your full name"
+              value={form.name}
+              onChange={handleChange}
               required
-              minLength={2}
-              disabled={loading}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+              className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-white outline-none focus:border-blue-500"
             />
           </div>
 
           <div>
-            <label className="block mb-2 font-medium text-gray-700">
-              Email Address
+            <label className="mb-2 block text-sm font-medium text-slate-300">
+              Mobile Number
             </label>
-
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email address"
-              autoComplete="email"
+              name="mobile"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="10-digit mobile number"
+              value={form.mobile}
+              onChange={handleChange}
+              maxLength={10}
               required
-              disabled={loading}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+              className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-white outline-none focus:border-blue-500"
             />
           </div>
 
           <div>
-            <label className="block mb-2 font-medium text-gray-700">
+            <label className="mb-2 block text-sm font-medium text-slate-300">
               Password
             </label>
 
-            <input
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              autoComplete="new-password"
-              minLength={8}
-              required
-              disabled={loading}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-            />
+            <div className="relative">
+              <input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Minimum 8 characters"
+                value={form.password}
+                onChange={handleChange}
+                required
+                className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 pr-12 text-white outline-none focus:border-blue-500"
+              />
+
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-label="Toggle password visibility"
+              >
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
           </div>
 
           <div>
-            <label className="block mb-2 font-medium text-gray-700">
+            <label className="mb-2 block text-sm font-medium text-slate-300">
               Confirm Password
             </label>
-
             <input
+              name="confirmPassword"
               type={showPassword ? "text" : "password"}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Enter password again"
               autoComplete="new-password"
+              placeholder="Re-enter password"
+              value={form.confirmPassword}
+              onChange={handleChange}
               required
-              disabled={loading}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+              className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-white outline-none focus:border-blue-500"
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-gray-600">
-            <input
-              type="checkbox"
-              checked={showPassword}
-              onChange={(e) => setShowPassword(e.target.checked)}
-              className="h-4 w-4"
-            />
-            Show password
-          </label>
+          {error && (
+            <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {error}
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl text-lg font-semibold hover:bg-blue-700 transition disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3.5 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
+            <UserPlus size={18} />
             {loading ? "Creating Account..." : "Create Account"}
           </button>
-
         </form>
 
-        <p className="text-center text-gray-500 mt-6">
-          Already have an account?
-          <Link
-            href="/login"
-            className="text-blue-600 font-medium ml-1"
-          >
+        <p className="mt-6 text-center text-sm text-slate-400">
+          Already have an account?{" "}
+          <Link href="/login" className="font-semibold text-blue-400 hover:text-blue-300">
             Login
           </Link>
         </p>
-
       </div>
     </main>
   );
