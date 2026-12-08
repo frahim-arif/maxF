@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +17,9 @@ import {
   Clock,
   Crown,
   Plus,
+  Wallet,
+  Activity,
+  Calculator,
 } from "lucide-react";
 
 const API =
@@ -42,7 +45,10 @@ const money = (value) =>
 const getError = (error) =>
   error?.response?.data?.message ||
   error?.message ||
-  "Something went wrong";
+  "Something went wrong. Please try again.";
+
+const inputClass =
+  "w-full rounded-xl border border-gray-300 bg-white p-3 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100";
 
 export default function CommissionPage() {
   const router = useRouter();
@@ -52,57 +58,78 @@ export default function CommissionPage() {
   const [earnings, setEarnings] = useState([]);
   const [summary, setSummary] = useState({});
   const [form, setForm] = useState(initialForm);
+
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [earningLoading, setEarningLoading] = useState(true);
+
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [earningError, setEarningError] = useState("");
-  const [earningLoading, setEarningLoading] = useState(true);
-  const [previewAmount, setPreviewAmount] = useState("1000");
 
-  const headers = token
-    ? { Authorization: `Bearer ${token}` }
-    : {};
+  const [previewAmount, setPreviewAmount] = useState("1000");
+  const [filterService, setFilterService] = useState("All");
+
+  const headers = useMemo(
+    () => ({
+      Authorization: `Bearer ${token}`,
+    }),
+    [token]
+  );
+
+  const logout = useCallback(() => {
+    localStorage.removeItem("adminToken");
+    localStorage.removeItem("admin");
+    router.replace("/admin/login");
+  }, [router]);
+
+  const handleApiError = useCallback(
+    (err) => {
+      if ([401, 403].includes(err?.response?.status)) {
+        logout();
+        return;
+      }
+
+      setError(getError(err));
+    },
+    [logout]
+  );
 
   const loadCommissions = useCallback(async () => {
     const response = await axios.get(`${API}/commission/all`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers,
     });
 
     setCommissions(response.data.commissions || []);
-  }, [token]);
+  }, [headers]);
 
   const loadEarnings = useCallback(async () => {
     setEarningLoading(true);
     setEarningError("");
 
-    const results = await Promise.allSettled([
-      axios.get(`${API}/owner-earning/summary`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-      axios.get(`${API}/owner-earning/all`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-    ]);
+    try {
+      const [summaryResponse, historyResponse] =
+        await Promise.all([
+          axios.get(`${API}/owner-earning/summary`, { headers }),
+          axios.get(`${API}/owner-earning/all`, { headers }),
+        ]);
 
-    if (results[0].status === "fulfilled") {
-      const data = results[0].value.data;
-      setSummary(data.summary || data);
-    } else {
-      setEarningError(getError(results[0].reason));
+      const summaryData = summaryResponse.data;
+      setSummary(summaryData.summary || summaryData || {});
+
+      setEarnings(historyResponse.data.earnings || []);
+    } catch (err) {
+      if ([401, 403].includes(err?.response?.status)) {
+        logout();
+      } else {
+        setEarningError(getError(err));
+      }
+    } finally {
+      setEarningLoading(false);
     }
-
-    if (results[1].status === "fulfilled") {
-      setEarnings(results[1].value.data.earnings || []);
-    } else {
-      setEarningError((old) =>
-        old || getError(results[1].reason)
-      );
-    }
-
-    setEarningLoading(false);
-  }, [token]);
+  }, [headers, logout]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -110,20 +137,13 @@ export default function CommissionPage() {
 
     try {
       await loadCommissions();
+      await loadEarnings();
     } catch (err) {
-      if ([401, 403].includes(err.response?.status)) {
-        localStorage.removeItem("adminToken");
-        localStorage.removeItem("admin");
-        router.replace("/admin/login");
-        return;
-      }
-
-      setError(getError(err));
+      handleApiError(err);
+    } finally {
+      setLoading(false);
     }
-
-    await loadEarnings();
-    setLoading(false);
-  }, [loadCommissions, loadEarnings, router]);
+  }, [loadCommissions, loadEarnings, handleApiError]);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("adminToken");
@@ -137,7 +157,9 @@ export default function CommissionPage() {
   }, [router]);
 
   useEffect(() => {
-    if (token) loadAll();
+    if (token) {
+      loadAll();
+    }
   }, [token, loadAll]);
 
   const updateForm = (key, value) => {
@@ -171,6 +193,7 @@ export default function CommissionPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+
     setSaving(true);
     setMessage("");
     setError("");
@@ -225,43 +248,45 @@ export default function CommissionPage() {
           "Commission settings saved successfully."
       );
 
-      resetForm();
+      setForm(initialForm);
+      setEditing(false);
+
       await loadCommissions();
     } catch (err) {
-      if ([401, 403].includes(err.response?.status)) {
-        localStorage.removeItem("adminToken");
-        localStorage.removeItem("admin");
-        router.replace("/admin/login");
-      } else {
-        setError(getError(err));
-      }
+      handleApiError(err);
     } finally {
       setSaving(false);
     }
   };
 
-  const calculate = (value) => {
-    const amount = Math.max(0, Number(value) || 0);
-    const rate = (field) => Number(form[field] || 0);
+  const calculate = (amountValue) => {
+    const amount = Math.max(0, Number(amountValue) || 0);
+
+    const provider = Number(form.providerCommission || 0);
+    const retailer = Number(form.retailerCommission || 0);
+    const owner = Number(form.ownerCommission || 0);
 
     if (form.commissionType === "Percent") {
       return {
-        provider: (amount * rate("providerCommission")) / 100,
-        retailer: (amount * rate("retailerCommission")) / 100,
-        owner: (amount * rate("ownerCommission")) / 100,
+        provider: (amount * provider) / 100,
+        retailer: (amount * retailer) / 100,
+        owner: (amount * owner) / 100,
+        remaining: (amount * (provider - retailer - owner)) / 100,
       };
     }
 
     return {
-      provider: rate("providerCommission"),
-      retailer: rate("retailerCommission"),
-      owner: rate("ownerCommission"),
+      provider,
+      retailer,
+      owner,
+      remaining: Math.max(0, provider - retailer - owner),
     };
   };
 
   const preview = calculate(previewAmount);
 
   const refresh = async () => {
+    setRefreshing(true);
     setMessage("");
     setError("");
 
@@ -270,34 +295,56 @@ export default function CommissionPage() {
       await loadEarnings();
       setMessage("Data refreshed successfully.");
     } catch (err) {
-      setError(getError(err));
+      handleApiError(err);
+    } finally {
+      setRefreshing(false);
     }
   };
+
+  const filteredCommissions = commissions.filter(
+    (item) =>
+      filterService === "All" ||
+      item.service === filterService
+  );
 
   const statusClass = (status) => {
     if (status === "Active" || status === "Credited") {
       return "bg-green-100 text-green-700";
     }
+
     if (status === "Pending") {
       return "bg-yellow-100 text-yellow-700";
     }
+
     if (status === "Reversed" || status === "Inactive") {
       return "bg-red-100 text-red-700";
     }
+
     return "bg-gray-100 text-gray-700";
   };
 
-  const StatCard = ({ title, value, icon: Icon, color }) => (
+  const StatCard = ({ title, value, icon: Icon, color, prefix = "₹" }) => (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-gray-500">{title}</p>
         <div className={`rounded-xl p-3 ${color}`}>
           <Icon size={21} />
         </div>
       </div>
+
       <h2 className="mt-3 text-2xl font-bold text-gray-900">
-        ₹{money(value)}
+        {prefix}{money(value)}
       </h2>
+    </div>
+  );
+
+  const CommissionBox = ({ title, value, description }) => (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <p className="text-xs font-medium text-gray-500">{title}</p>
+      <p className="mt-2 text-xl font-bold text-gray-900">
+        ₹{money(value)}
+      </p>
+      <p className="mt-1 text-xs text-gray-500">{description}</p>
     </div>
   );
 
@@ -310,22 +357,27 @@ export default function CommissionPage() {
           <div>
             <div className="flex items-center gap-2">
               <BadgePercent className="text-blue-600" size={28} />
+
               <h1 className="text-2xl font-bold text-gray-900">
                 Commission Management
               </h1>
             </div>
+
             <p className="mt-1 text-sm text-gray-500">
-              Manage provider, retailer and owner commissions.
+              Manage provider, retailer and owner commissions for Maxpay.
             </p>
           </div>
 
           <button
             onClick={refresh}
-            disabled={loading}
-            className="flex items-center justify-center gap-2 rounded-xl border bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            disabled={refreshing || loading}
+            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
           >
-            <RefreshCw size={17} />
-            Refresh
+            <RefreshCw
+              size={17}
+              className={refreshing ? "animate-spin" : ""}
+            />
+            {refreshing ? "Refreshing..." : "Refresh Data"}
           </button>
         </div>
 
@@ -344,32 +396,45 @@ export default function CommissionPage() {
           </div>
         )}
 
-        {/* SUMMARY */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Total Owner Earnings"
-            value={summary.totalEarning}
-            icon={Crown}
-            color="bg-purple-100 text-purple-700"
-          />
-          <StatCard
-            title="Pending Earnings"
-            value={summary.pendingEarning}
-            icon={Clock}
-            color="bg-yellow-100 text-yellow-700"
-          />
-          <StatCard
-            title="Reversed Earnings"
-            value={summary.reversedEarning}
-            icon={TrendingUp}
-            color="bg-red-100 text-red-700"
-          />
-          <StatCard
-            title="Total Transactions"
-            value={summary.totalTransactions}
-            icon={IndianRupee}
-            color="bg-blue-100 text-blue-700"
-          />
+        {/* OWNER SUMMARY */}
+        <div>
+          <div className="mb-3 flex items-center gap-2">
+            <Crown size={20} className="text-purple-600" />
+            <h2 className="font-bold text-gray-900">
+              Owner Earning Overview
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              title="Credited Earnings"
+              value={summary.totalEarning}
+              icon={Wallet}
+              color="bg-purple-100 text-purple-700"
+            />
+
+            <StatCard
+              title="Pending Earnings"
+              value={summary.pendingEarning}
+              icon={Clock}
+              color="bg-yellow-100 text-yellow-700"
+            />
+
+            <StatCard
+              title="Reversed Earnings"
+              value={summary.reversedEarning}
+              icon={TrendingUp}
+              color="bg-red-100 text-red-700"
+            />
+
+            <StatCard
+              title="Total Earning Records"
+              value={summary.totalTransactions}
+              icon={Activity}
+              color="bg-blue-100 text-blue-700"
+              prefix=""
+            />
+          </div>
         </div>
 
         {/* COMMISSION FORM */}
@@ -379,8 +444,9 @@ export default function CommissionPage() {
               <h2 className="text-lg font-bold text-gray-900">
                 {editing ? "Edit Commission Rule" : "Add Commission Rule"}
               </h2>
+
               <p className="mt-1 text-sm text-gray-500">
-                Configure commission distribution for each service.
+                Configure how provider commission is distributed.
               </p>
             </div>
 
@@ -403,11 +469,12 @@ export default function CommissionPage() {
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Service
                 </label>
+
                 <select
                   value={form.service}
                   disabled={editing}
                   onChange={(e) => updateForm("service", e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white p-3 text-sm outline-none focus:border-blue-500 disabled:bg-gray-100"
+                  className={inputClass}
                 >
                   <option value="Recharge">Recharge</option>
                   <option value="BBPS">BBPS</option>
@@ -419,11 +486,12 @@ export default function CommissionPage() {
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Operator
                 </label>
+
                 <select
                   value={form.operator}
                   disabled={editing}
                   onChange={(e) => updateForm("operator", e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white p-3 text-sm outline-none focus:border-blue-500 disabled:bg-gray-100"
+                  className={inputClass}
                 >
                   <option value="All">All Operators</option>
                   <option value="Jio">Jio</option>
@@ -437,10 +505,13 @@ export default function CommissionPage() {
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Commission Type
                 </label>
+
                 <select
                   value={form.commissionType}
-                  onChange={(e) => updateForm("commissionType", e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white p-3 text-sm outline-none focus:border-blue-500"
+                  onChange={(e) =>
+                    updateForm("commissionType", e.target.value)
+                  }
+                  className={inputClass}
                 >
                   <option value="Percent">Percentage (%)</option>
                   <option value="Flat">Flat Amount (₹)</option>
@@ -456,14 +527,16 @@ export default function CommissionPage() {
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
                     {label} ({form.commissionType === "Percent" ? "%" : "₹"})
                   </label>
+
                   <input
                     type="number"
                     min="0"
+                    max={form.commissionType === "Percent" ? "100" : undefined}
                     step="0.01"
                     required
                     value={form[key]}
                     onChange={(e) => updateForm(key, e.target.value)}
-                    className="w-full rounded-xl border border-gray-300 p-3 text-sm outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
               ))}
@@ -472,10 +545,11 @@ export default function CommissionPage() {
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Rule Status
                 </label>
+
                 <select
                   value={form.status}
                   onChange={(e) => updateForm("status", e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white p-3 text-sm outline-none focus:border-blue-500"
+                  className={inputClass}
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
@@ -483,45 +557,61 @@ export default function CommissionPage() {
               </div>
             </div>
 
-            {/* LIVE PREVIEW */}
+            {/* CALCULATOR */}
             <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
-              <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mb-4 flex items-center gap-2">
+                <Calculator className="text-blue-600" size={21} />
+
                 <div>
                   <h3 className="font-bold text-gray-900">
-                    Commission Calculator
+                    Live Commission Calculator
                   </h3>
-                  <p className="text-xs text-gray-500">
-                    Preview only — this does not credit any wallet.
-                  </p>
-                </div>
 
-                <div className="w-full sm:w-48">
-                  <label className="mb-1 block text-xs font-semibold text-gray-600">
-                    Example Transaction Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={previewAmount}
-                    onChange={(e) => setPreviewAmount(e.target.value)}
-                    className="w-full rounded-lg border border-blue-200 bg-white p-2 text-sm outline-none"
-                  />
+                  <p className="text-xs text-gray-500">
+                    Preview based on the current form values.
+                  </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {[
-                  ["Provider", preview.provider],
-                  ["Retailer", preview.retailer],
-                  ["Owner", preview.owner],
-                ].map(([name, amount]) => (
-                  <div key={name} className="rounded-xl bg-white p-3">
-                    <p className="text-xs text-gray-500">{name} Commission</p>
-                    <p className="mt-1 text-xl font-bold text-gray-900">
-                      ₹{money(amount)}
-                    </p>
-                  </div>
-                ))}
+              <div className="mb-4 max-w-xs">
+                <label className="mb-1 block text-xs font-semibold text-gray-600">
+                  Transaction Amount (₹)
+                </label>
+
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={previewAmount}
+                  onChange={(e) => setPreviewAmount(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <CommissionBox
+                  title="Provider Commission"
+                  value={preview.provider}
+                  description="Total commission pool"
+                />
+
+                <CommissionBox
+                  title="Retailer Commission"
+                  value={preview.retailer}
+                  description="Retailer wallet credit"
+                />
+
+                <CommissionBox
+                  title="Owner Commission"
+                  value={preview.owner}
+                  description="Owner earning record"
+                />
+
+                <CommissionBox
+                  title="Unallocated Commission"
+                  value={preview.remaining}
+                  description="Remaining from provider pool"
+                />
               </div>
             </div>
 
@@ -537,29 +627,48 @@ export default function CommissionPage() {
               ) : (
                 <Plus size={18} />
               )}
-              {saving ? "Saving..." : editing ? "Update Rule" : "Save Commission"}
+
+              {saving
+                ? "Saving..."
+                : editing
+                ? "Update Commission Rule"
+                : "Save Commission Rule"}
             </button>
           </form>
         </section>
 
         {/* COMMISSION RULES */}
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-          <div className="border-b p-5">
-            <h2 className="text-lg font-bold text-gray-900">
-              Commission Settings
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              All configured commission rules.
-            </p>
+          <div className="flex flex-col justify-between gap-3 border-b p-5 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Commission Settings
+              </h2>
+
+              <p className="mt-1 text-sm text-gray-500">
+                All configured service and operator rules.
+              </p>
+            </div>
+
+            <select
+              value={filterService}
+              onChange={(e) => setFilterService(e.target.value)}
+              className="rounded-xl border border-gray-300 bg-white p-2.5 text-sm"
+            >
+              <option value="All">All Services</option>
+              <option value="Recharge">Recharge</option>
+              <option value="BBPS">BBPS</option>
+              <option value="DMT">DMT</option>
+            </select>
           </div>
 
           {loading ? (
             <div className="p-10 text-center text-gray-500">
               Loading commission settings...
             </div>
-          ) : commissions.length === 0 ? (
+          ) : filteredCommissions.length === 0 ? (
             <div className="p-10 text-center text-gray-500">
-              No commission rules found. Add your first rule above.
+              No commission rules found.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -576,31 +685,40 @@ export default function CommissionPage() {
                     <th className="p-4">Action</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-gray-100">
-                  {commissions.map((item) => (
+                  {filteredCommissions.map((item) => (
                     <tr key={item._id} className="hover:bg-gray-50">
                       <td className="p-4 font-semibold text-gray-900">
                         {item.service}
                       </td>
+
                       <td className="p-4">{item.operator}</td>
                       <td className="p-4">{item.commissionType}</td>
-                      <td className="p-4">
+
+                      <td className="p-4 font-semibold">
                         {item.providerCommission}
                         {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
+
                       <td className="p-4">
                         {item.retailerCommission}
                         {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
+
                       <td className="p-4">
                         {item.ownerCommission}
                         {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
+
                       <td className="p-4">
-                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass(item.status)}`}>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass(item.status)}`}
+                        >
                           {item.status}
                         </span>
                       </td>
+
                       <td className="p-4">
                         <button
                           onClick={() => handleEdit(item)}
@@ -623,10 +741,12 @@ export default function CommissionPage() {
           <div className="border-b p-5">
             <div className="flex items-center gap-2">
               <Crown className="text-purple-600" size={21} />
+
               <h2 className="text-lg font-bold text-gray-900">
                 Owner Earning History
               </h2>
             </div>
+
             <p className="mt-1 text-sm text-gray-500">
               Transaction-wise owner commission records.
             </p>
@@ -646,7 +766,7 @@ export default function CommissionPage() {
             <div className="p-10 text-center text-gray-500">
               No owner earning records found yet.
               <p className="mt-2 text-xs">
-                Records will appear after transaction processing creates OwnerEarning entries.
+                Records will appear when backend transaction processing creates OwnerEarning entries.
               </p>
             </div>
           ) : (
@@ -662,6 +782,7 @@ export default function CommissionPage() {
                     <th className="p-4">Status</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-gray-100">
                   {earnings.map((item) => (
                     <tr key={item._id} className="hover:bg-gray-50">
@@ -670,26 +791,39 @@ export default function CommissionPage() {
                           ? new Date(item.createdAt).toLocaleDateString("en-IN")
                           : "-"}
                       </td>
+
                       <td className="p-4">
                         <div className="font-semibold text-gray-900">
                           {item.userId?.name || "User"}
                         </div>
+
                         <div className="text-xs text-gray-500">
                           {item.userId?.mobile || ""}
                         </div>
                       </td>
-                      <td className="p-4">{item.service || "-"}</td>
+
                       <td className="p-4">
-                        <div>{item.rechargeId?.transactionId || "-"}</div>
+                        {item.service || "-"}
+                      </td>
+
+                      <td className="p-4">
+                        <div>
+                          {item.rechargeId?.transactionId || "-"}
+                        </div>
+
                         <div className="text-xs text-gray-500">
                           {item.rechargeId?.mobile || ""}
                         </div>
                       </td>
+
                       <td className="p-4 font-bold text-green-700">
                         ₹{money(item.amount)}
                       </td>
+
                       <td className="p-4">
-                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass(item.status)}`}>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass(item.status)}`}
+                        >
                           {item.status}
                         </span>
                       </td>
@@ -701,14 +835,48 @@ export default function CommissionPage() {
           )}
         </section>
 
-        {/* IMPORTANT NOTE */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <strong>Important:</strong> Commission settings and calculator are
-          currently for configuration and preview. Saving a rule does not
-          automatically credit retailer or owner wallets. Actual wallet
-          credits require backend integration with successful service
-          transactions.
-        </div>
+        {/* COMMISSION FLOW INFORMATION */}
+        <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+          <h3 className="font-bold text-gray-900">
+            How Maxpay Commission Works
+          </h3>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div className="rounded-xl bg-white p-4">
+              <p className="font-bold text-blue-700">
+                1. Provider Commission
+              </p>
+              <p className="mt-1 text-gray-600">
+                Total commission pool configured for a transaction.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-white p-4">
+              <p className="font-bold text-green-700">
+                2. Retailer Commission
+              </p>
+              <p className="mt-1 text-gray-600">
+                Credited to retailer wallet by the integrated recharge backend.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-white p-4">
+              <p className="font-bold text-purple-700">
+                3. Owner Commission
+              </p>
+              <p className="mt-1 text-gray-600">
+                Recorded as Pending Owner Earning until a separate payout process is implemented.
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs text-gray-600">
+            Note: Recharge commission integration is handled by the backend.
+            BBPS and DMT require their own transaction integration before
+            commission can be credited for those services. The calculator is
+            only a preview and does not move money.
+          </p>
+        </section>
       </div>
     </div>
   );
