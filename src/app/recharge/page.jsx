@@ -773,20 +773,8 @@ useEffect(() => {
         throw new Error(response.data?.message || "Recharge failed");
       }
 
-      if (response.data.walletBalance !== undefined) {
-        const updatedUser = {
-          ...user,
-          wallet: Number(response.data.walletBalance),
-        };
-
-        localStorage.setItem("user", JSON.stringify(updatedUser));
-        setWallet(Number(response.data.walletBalance));
-      } else {
-        /*
-          Current backend walletBalance return na kare to
-          local preview update mat karo. History refresh karo.
-        */
-      }
+  // Backend se latest actual wallet balance fetch karo
+await fetchWalletBalance();
 
       await fetchHistory(user._id || user.id);
 
