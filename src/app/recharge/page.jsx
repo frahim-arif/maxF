@@ -524,25 +524,73 @@ export default function RechargePage() {
     }
   };
 
+const fetchWalletBalance = async () => {
+  try {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      throw new Error("Login session missing. Please login again.");
+    }
+
+    const response = await api.get("/wallet/balance", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.data?.success) {
+      throw new Error(
+        response.data?.message || "Unable to fetch wallet balance"
+      );
+    }
+
+    const actualBalance = Number(response.data.wallet || 0);
+
+    setWallet(actualBalance);
+
+    // Keep local user data in sync
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+
+    if (user) {
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ ...user, wallet: actualBalance })
+      );
+    }
+
+    return actualBalance;
+  } catch (error) {
+    console.error("Wallet Balance Error:", error);
+    return null;
+  }
+};
+
+
   const showNotification = (type, message) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
-  useEffect(() => {
+/* Load actual wallet balance and recharge history */
+useEffect(() => {
+  const loadUserData = async () => {
     try {
       const user = JSON.parse(localStorage.getItem("user") || "null");
 
-      if (user) {
-        setWallet(Number(user.wallet || 0));
-
-        const id = user._id || user.id;
-        if (id) fetchHistory(id);
+      if (!user || !(user._id || user.id)) {
+        showNotification("error", "Please login again.");
+        return;
       }
+
+      await fetchWalletBalance();
+      await fetchHistory(user._id || user.id);
     } catch (error) {
       console.error("User data error:", error);
     }
-  }, []);
+  };
+
+  loadUserData();
+}, []);
 
   /*
     Backend catalogue available ho to use karo.
