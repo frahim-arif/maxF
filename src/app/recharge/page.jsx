@@ -30,11 +30,11 @@ import {
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
-/*  PLAN DATA (demo)                                                   */
-/*  Real project me ye data backend / provider API se aana chahiye:    */
-/*  const res = await api.get(`/recharge/plans?operator=${operator}`)  */
+/*  FALLBACK PLAN DATA                                                 */
+/*  Plans pehle backend se aate hain: GET /recharge/plans?operator=Jio */
+/*  API fail ho ya empty ho to ye demo plans dikhte hain.             */
 /* ------------------------------------------------------------------ */
-const PLANS = {
+const FALLBACK_PLANS = {
   Jio: [
     {
       id: "jio-349",
@@ -181,22 +181,30 @@ const PLANS = {
   ],
 };
 
-const TABS = ["Popular", "Unlimited 4G+5G", "Data Addon", "True 5G Unlimited"];
+const TAG_LABELS = {
+  "2gb": "Unlimited 5G + 2GB/Day Data",
+  "1.5gb": "1.5GB/Day",
+  "5g": "5G Plans",
+  ott: "OTT Benefits",
+};
 
-const FILTER_CHIPS = [
-  { key: "2gb", label: "Unlimited 5G + 2GB/Day Data" },
-  { key: "1.5gb", label: "1.5GB/Day" },
-  { key: "5g", label: "5G Plans" },
-  { key: "ott", label: "OTT Benefits" },
-];
-
-const VALIDITY_OPTIONS = [
-  { value: "all", label: "All validity" },
-  { value: "28", label: "28 Days" },
-  { value: "84", label: "84 Days" },
-  { value: "90", label: "90 Days" },
-  { value: "365", label: "365 Days" },
-];
+/* Backend ke alag-alag field names ko ek standard shape me badalta hai */
+const normalizePlan = (p, i) => {
+  const price = Number(p.price ?? p.amount ?? p.rs ?? 0);
+  const rawPerks = p.perks || p.ott || p.benefitsList || [];
+  return {
+    id: String(p.id || p._id || p.planId || `plan-${price}-${i}`),
+    price,
+    validity: Number(p.validity ?? p.validityDays ?? 0),
+    data: p.data || p.dataBenefit || "-",
+    badge: p.badge || p.title || p.name || "",
+    tab: p.tab || p.category || "Popular",
+    tags: Array.isArray(p.tags) ? p.tags.map((t) => String(t).toLowerCase()) : [],
+    benefits: p.benefits || p.description || "",
+    perks: Array.isArray(rawPerks) ? rawPerks : [],
+    extra: Number(p.extra || 0),
+  };
+};
 
 /* perk name -> icon + color */
 const perkStyle = (name) => {
@@ -244,6 +252,9 @@ export default function RechargePage() {
   const [validity, setValidity] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const [plans, setPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansNotice, setPlansNotice] = useState("");
 
   const userId = () => {
     try {
@@ -276,14 +287,50 @@ export default function RechargePage() {
     }
   }, []);
 
-  /* Operator change hone par plan selection reset */
+  /* Operator change hone par plans backend se load karo */
   useEffect(() => {
+    let cancelled = false;
+
     setSelectedPlan(null);
     setExpandedId(null);
     setActiveTab("Popular");
     setActiveChips([]);
     setSearch("");
     setValidity("all");
+
+    const loadPlans = async () => {
+      setPlansLoading(true);
+      setPlansNotice("");
+
+      try {
+        const response = await api.get("/recharge/plans", {
+          params: { operator },
+        });
+
+        const list = response.data?.plans || response.data?.data || [];
+
+        if (!Array.isArray(list) || list.length === 0) {
+          throw new Error("No plans from server");
+        }
+
+        if (!cancelled) setPlans(list.map(normalizePlan));
+      } catch (error) {
+        console.error("Plans Error:", error);
+
+        if (!cancelled) {
+          setPlans((FALLBACK_PLANS[operator] || []).map(normalizePlan));
+          setPlansNotice("Live plans unavailable. Showing sample plans.");
+        }
+      } finally {
+        if (!cancelled) setPlansLoading(false);
+      }
+    };
+
+    loadPlans();
+
+    return () => {
+      cancelled = true;
+    };
   }, [operator]);
 
   /* Fetch History */
@@ -303,14 +350,36 @@ export default function RechargePage() {
     }
   };
 
+  /* Tabs, chips aur validity options plans se hi bante hain */
+  const tabs = useMemo(() => {
+    const found = [...new Set(plans.map((p) => p.tab))];
+    return found.sort((a, b) => (a === "Popular" ? -1 : b === "Popular" ? 1 : 0));
+  }, [plans]);
+
+  const currentTab = tabs.includes(activeTab) ? activeTab : tabs[0];
+
+  const chipOptions = useMemo(() => {
+    const found = [...new Set(plans.flatMap((p) => p.tags))];
+    return found.map((key) => ({ key, label: TAG_LABELS[key] || key.toUpperCase() }));
+  }, [plans]);
+
+  const validityOptions = useMemo(() => {
+    const days = [...new Set(plans.map((p) => p.validity))]
+      .filter(Boolean)
+      .sort((a, b) => a - b);
+    return [
+      { value: "all", label: "All validity" },
+      ...days.map((d) => ({ value: String(d), label: `${d} Days` })),
+    ];
+  }, [plans]);
+
   /* Filtered plans */
   const filteredPlans = useMemo(() => {
-    const list = PLANS[operator] || [];
     const q = search.trim().toLowerCase();
 
-    return list.filter((p) => {
+    return plans.filter((p) => {
       /* search active ho to saare tabs me dhundho */
-      if (!q && p.tab !== activeTab) return false;
+      if (!q && p.tab !== currentTab) return false;
 
       if (q) {
         const haystack = `${p.price} ${p.data} ${p.badge} ${p.benefits} ${p.validity} days`.toLowerCase();
@@ -325,7 +394,7 @@ export default function RechargePage() {
 
       return true;
     });
-  }, [operator, activeTab, search, activeChips, validity]);
+  }, [plans, currentTab, search, activeChips, validity]);
 
   const toggleChip = (key) =>
     setActiveChips((prev) =>
@@ -650,7 +719,7 @@ export default function RechargePage() {
                       Filters
                     </button>
 
-                    {FILTER_CHIPS.map((chip) => (
+                    {chipOptions.map((chip) => (
                       <button
                         key={chip.key}
                         type="button"
@@ -671,7 +740,7 @@ export default function RechargePage() {
                     <div className="mt-3 bg-[#0b1220] border border-slate-700 rounded-2xl p-4">
                       <p className="text-xs text-slate-400 mb-3">Validity</p>
                       <div className="flex flex-wrap gap-2">
-                        {VALIDITY_OPTIONS.map((v) => (
+                        {validityOptions.map((v) => (
                           <button
                             key={v.value}
                             type="button"
@@ -691,13 +760,13 @@ export default function RechargePage() {
 
                   {/* Category tabs (horizontal scroll on mobile) */}
                   <div className="flex gap-6 mt-5 border-b border-slate-700 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {TABS.map((tab) => (
+                    {tabs.map((tab) => (
                       <button
                         key={tab}
                         type="button"
                         onClick={() => setActiveTab(tab)}
                         className={`shrink-0 pb-3 text-sm sm:text-base font-semibold whitespace-nowrap border-b-2 -mb-px transition ${
-                          activeTab === tab && !search
+                          currentTab === tab && !search
                             ? "text-blue-400 border-blue-400"
                             : "text-slate-400 border-transparent hover:text-slate-200"
                         }`}
@@ -707,8 +776,43 @@ export default function RechargePage() {
                     ))}
                   </div>
 
+                  {selectedPlan && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-blue-500/10 border border-blue-500/40 rounded-2xl px-4 py-3">
+                      <p className="text-sm">
+                        <span className="text-slate-400">Selected: </span>
+                        <span className="font-bold">₹{selectedPlan.price}</span>
+                        <span className="text-slate-300">
+                          {" "}• {selectedPlan.validity} Days • {selectedPlan.data}
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPlan(null);
+                          setAmount("");
+                        }}
+                        className="text-xs font-semibold text-red-300 hover:text-red-200"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+
+                  {plansNotice && (
+                    <p className="mt-3 text-xs text-yellow-400">{plansNotice}</p>
+                  )}
+
                   {/* Plan cards */}
-                  {filteredPlans.length === 0 ? (
+                  {plansLoading ? (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+                      {[0, 1, 2, 3].map((n) => (
+                        <div
+                          key={n}
+                          className="h-40 rounded-2xl bg-[#0b1220] border border-slate-800 animate-pulse"
+                        />
+                      ))}
+                    </div>
+                  ) : filteredPlans.length === 0 ? (
                     <div className="text-center py-12 mt-5 bg-[#0b1220] rounded-2xl border border-slate-800">
                       <p className="text-slate-300 font-medium">No plans found</p>
                       <p className="text-slate-500 text-sm mt-2">
@@ -820,6 +924,21 @@ export default function RechargePage() {
                                   />
                                 </button>
                               </div>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  selectPlan(plan);
+                                }}
+                                className={`mt-3 w-full py-2.5 rounded-xl text-sm font-bold transition ${
+                                  isSelected
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-blue-600 hover:bg-blue-500 text-white"
+                                }`}
+                              >
+                                {isSelected ? "Selected ✓" : `Select ₹${plan.price.toLocaleString("en-IN")} plan`}
+                              </button>
                             </div>
                           </div>
                         );
