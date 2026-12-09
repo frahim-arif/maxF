@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -25,212 +26,472 @@ import {
   Film,
   Gamepad2,
   Cloud,
-  Palette,
   Wifi,
+  Signal,
+  CalendarDays,
+  Radio,
 } from "lucide-react";
 
-/* ------------------------------------------------------------------ */
-/*  FALLBACK PLAN DATA                                                 */
-/*  Plans pehle backend se aate hain: GET /recharge/plans?operator=Jio */
-/*  API fail ho ya empty ho to ye demo plans dikhte hain.             */
-/* ------------------------------------------------------------------ */
-const FALLBACK_PLANS = {
+/*
+  MAXPAY DEMO RECHARGE CATALOGUE
+
+  Ye sample/demo plans hain.
+  Real-time official tariff ya actual SIM recharge nahi hain.
+  Future mein provider API connect karke catalogue replace kar sakte hain.
+*/
+
+const DEMO_PLANS = {
   Jio: [
+    {
+      id: "jio-199",
+      price: 199,
+      validity: 18,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Popular",
+      badge: "Popular Plan",
+      benefits: "Daily data, unlimited voice calls and SMS benefits.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "jio-299",
+      price: 299,
+      validity: 28,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Unlimited",
+      badge: "Monthly Plan",
+      benefits: "Unlimited calls with daily high-speed data.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
     {
       id: "jio-349",
       price: 349,
       validity: 28,
-      data: "Unlimited 5G + 2GB/day",
-      badge: "5G + JioHotstar + Canva Pro Lite",
-      tab: "Popular",
-      tags: ["5g", "2gb"],
-      benefits:
-        "Jio Special benefits: True 5G Unlimited Plan + JioHotstar Mobile + Canva Pro Lite",
-      perks: ["5G", "JioHotstar", "Canva", "YouTube", "Cloud"],
-      extra: 1,
-    },
-    {
-      id: "jio-200",
-      price: 200,
-      validity: 28,
-      data: "Unlimited 5G + 30 GB",
-      badge: "30GB + 15 OTTs + Unlimited 5G",
-      tab: "Popular",
-      tags: ["5g", "ott"],
-      benefits: "Jio OTT Pass (No Calls & No SMS) - 15 OTT apps + 1000 TV channels",
-      perks: ["OTT", "YouTube", "Prime", "SonyLIV", "JioHotstar"],
-      extra: 4,
+      data: "2GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "5G",
+      badge: "5G Demo Plan",
+      benefits: "Eligible 5G device and coverage required for 5G experience.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
     },
     {
       id: "jio-399",
       price: 399,
       validity: 28,
-      data: "Unlimited 4G + 5G",
-      badge: "Unlimited Data 4G+5G & OTTs",
-      tab: "Unlimited 4G+5G",
-      tags: ["5g", "ott"],
-      benefits:
-        "Jio Special benefits: JioGames Mobile, Fancode & JioHotstar Mobile + Hollywood + Canva Pro",
-      perks: ["4G+5G", "5G", "JioHotstar", "Canva", "Games"],
-      extra: 3,
-    },
-    {
-      id: "jio-899",
-      price: 899,
-      validity: 90,
-      data: "Unlimited 5G + 2GB/day + 20GB",
-      badge: "5G + JioHotstar + Canva Pro Lite",
-      tab: "Popular",
-      tags: ["5g", "2gb"],
-      benefits:
-        "Jio Special benefits: True 5G Unlimited Plan + JioHotstar Mobile + Canva Pro Lite",
-      perks: ["5G", "JioHotstar", "Canva", "YouTube", "Cloud"],
-      extra: 0,
-    },
-    {
-      id: "jio-3999",
-      price: 3999,
-      validity: 365,
-      data: "Unlimited 4G + 5G",
-      badge: "Unlimited Data 4G+5G & OTTs",
-      tab: "Unlimited 4G+5G",
-      tags: ["5g", "ott"],
-      benefits:
-        "FanCode Subscription + Jio Special benefits: JioHotstar Mobile + Hollywood + Canva Pro Lite",
-      perks: ["4G+5G", "5G", "FanCode", "JioHotstar", "Canva"],
-      extra: 2,
-    },
-    {
-      id: "jio-49",
-      price: 49,
-      validity: 2,
-      data: "2 GB",
-      badge: "Data Pack",
-      tab: "Data Addon",
-      tags: [],
-      benefits: "Data add-on pack. Base plan required for calls & SMS.",
-      perks: ["Data"],
-      extra: 0,
+      data: "2.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "OTT",
+      badge: "Entertainment",
+      benefits: "Demo entertainment plan with OTT benefit placeholder.",
+      tags: ["2gb", "ott"],
+      perks: ["OTT", "JioHotstar"],
     },
     {
       id: "jio-629",
       price: 629,
       validity: 84,
-      data: "Unlimited 5G + 1.5GB/day",
-      badge: "True 5G Unlimited",
-      tab: "True 5G Unlimited",
-      tags: ["5g", "1.5gb"],
-      benefits: "True 5G Unlimited Plan + JioHotstar Mobile",
-      perks: ["5G", "JioHotstar"],
-      extra: 0,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "84 Days",
+      benefits: "Long validity demo pack with daily data.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "jio-899",
+      price: 899,
+      validity: 90,
+      data: "2GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "90 Days",
+      benefits: "Long validity demo pack with daily data.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
+    },
+    {
+      id: "jio-3999",
+      price: 3999,
+      validity: 365,
+      data: "2.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Annual",
+      badge: "Yearly Plan",
+      benefits: "Annual demo pack with daily data and unlimited calls.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls", "Data"],
+    },
+    {
+      id: "jio-data-19",
+      price: 19,
+      validity: 1,
+      data: "1GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Additional data demo pack. Active base plan may be required.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "jio-data-49",
+      price: 49,
+      validity: 2,
+      data: "2GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Extra Data",
+      benefits: "Additional data demo pack. Active base plan may be required.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "jio-data-99",
+      price: 99,
+      validity: 30,
+      data: "5GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Additional data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
     },
   ],
+
   Airtel: [
+    {
+      id: "airtel-199",
+      price: 199,
+      validity: 28,
+      data: "2GB Total",
+      calls: "Unlimited",
+      sms: "300 SMS",
+      tab: "Popular",
+      badge: "Value Plan",
+      benefits: "Unlimited calls with total data benefit.",
+      tags: ["data"],
+      perks: ["Calls", "Data"],
+    },
     {
       id: "airtel-299",
       price: 299,
       validity: 28,
-      data: "1GB/day + Unlimited Calls",
-      badge: "Popular Pack",
-      tab: "Popular",
-      tags: [],
-      benefits: "Unlimited calls + 100 SMS/day + Airtel Xstream Play",
-      perks: ["Calls", "Xstream"],
-      extra: 0,
+      data: "1GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Unlimited",
+      badge: "Monthly Plan",
+      benefits: "Daily data and unlimited voice calling demo pack.",
+      tags: ["1gb"],
+      perks: ["Calls", "Data"],
     },
     {
-      id: "airtel-549",
-      price: 549,
+      id: "airtel-349",
+      price: 349,
+      validity: 28,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Popular",
+      badge: "Popular Recharge",
+      benefits: "Daily data with unlimited calls.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "airtel-379",
+      price: 379,
+      validity: 28,
+      data: "2GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "5G",
+      badge: "5G Demo Plan",
+      benefits: "Eligible 5G device and coverage required.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
+    },
+    {
+      id: "airtel-579",
+      price: 579,
       validity: 56,
-      data: "2GB/day + Unlimited 5G",
-      badge: "5G Unlimited",
-      tab: "Unlimited 4G+5G",
-      tags: ["5g", "2gb"],
-      benefits: "Unlimited 5G + Xstream Play + Wynk Music",
-      perks: ["5G", "Xstream", "Wynk"],
-      extra: 0,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "56 Days",
+      benefits: "Longer validity demo plan.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "airtel-859",
+      price: 859,
+      validity: 84,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "84 Days",
+      benefits: "Long validity with daily data.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "airtel-3999",
+      price: 3999,
+      validity: 365,
+      data: "2.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Annual",
+      badge: "Annual Demo Plan",
+      benefits: "Annual validity demo pack.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
+    },
+    {
+      id: "airtel-data-22",
+      price: 22,
+      validity: 1,
+      data: "1GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "airtel-data-49",
+      price: 49,
+      validity: 1,
+      data: "6GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Extra Data",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "airtel-data-99",
+      price: 99,
+      validity: 30,
+      data: "20GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
     },
   ],
+
   Vi: [
+    {
+      id: "vi-199",
+      price: 199,
+      validity: 18,
+      data: "1GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Popular",
+      badge: "Value Plan",
+      benefits: "Unlimited calls with daily data.",
+      tags: ["1gb"],
+      perks: ["Calls", "Data"],
+    },
     {
       id: "vi-299",
       price: 299,
       validity: 28,
-      data: "1.5GB/day + Unlimited Calls",
-      badge: "Hero Unlimited",
-      tab: "Popular",
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Unlimited",
+      badge: "Hero Unlimited Demo",
+      benefits: "Demo plan with daily data and unlimited calls.",
       tags: ["1.5gb"],
-      benefits: "Binge All Night + Weekend Data Rollover",
-      perks: ["Calls", "Vi Movies"],
-      extra: 0,
+      perks: ["Calls", "Data"],
     },
-  ],
-  BSNL: [
     {
-      id: "bsnl-199",
-      price: 199,
+      id: "vi-349",
+      price: 349,
+      validity: 28,
+      data: "2GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "5G",
+      badge: "5G Demo Plan",
+      benefits: "5G availability depends on device and network coverage.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
+    },
+    {
+      id: "vi-399",
+      price: 399,
+      validity: 28,
+      data: "2.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "OTT",
+      badge: "Entertainment",
+      benefits: "Demo entertainment pack with OTT benefit placeholder.",
+      tags: ["2gb", "ott"],
+      perks: ["OTT", "Vi Movies"],
+    },
+    {
+      id: "vi-579",
+      price: 579,
+      validity: 56,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "56 Days",
+      benefits: "Long validity demo plan.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "vi-859",
+      price: 859,
+      validity: 84,
+      data: "1.5GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Long Validity",
+      badge: "84 Days",
+      benefits: "Long validity demo plan with daily data.",
+      tags: ["1.5gb"],
+      perks: ["Calls", "Data"],
+    },
+    {
+      id: "vi-3599",
+      price: 3599,
+      validity: 365,
+      data: "2GB/day",
+      calls: "Unlimited",
+      sms: "100 SMS/day",
+      tab: "Annual",
+      badge: "Annual Demo Plan",
+      benefits: "Annual validity demo plan.",
+      tags: ["2gb", "5g"],
+      perks: ["5G", "Calls"],
+    },
+    {
+      id: "vi-data-22",
+      price: 22,
+      validity: 1,
+      data: "1GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "vi-data-48",
+      price: 48,
+      validity: 1,
+      data: "6GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Extra Data",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
+    },
+    {
+      id: "vi-data-98",
+      price: 98,
       validity: 30,
-      data: "2GB/day + Unlimited Calls",
-      badge: "Value Plan",
-      tab: "Popular",
-      tags: ["2gb"],
-      benefits: "Unlimited calls + 100 SMS/day",
-      perks: ["Calls"],
-      extra: 0,
+      data: "10GB Extra Data",
+      calls: "Base plan required",
+      sms: "-",
+      tab: "Data Add-on",
+      badge: "Data Booster",
+      benefits: "Extra data demo pack.",
+      tags: ["data"],
+      perks: ["Data"],
     },
   ],
 };
 
-const TAG_LABELS = {
-  "2gb": "Unlimited 5G + 2GB/Day Data",
-  "1.5gb": "1.5GB/Day",
-  "5g": "5G Plans",
-  ott: "OTT Benefits",
-};
+const CATEGORIES = [
+  "All Plans",
+  "Popular",
+  "Unlimited",
+  "Data Add-on",
+  "5G",
+  "OTT",
+  "Long Validity",
+  "Annual",
+];
 
-/* Backend ke alag-alag field names ko ek standard shape me badalta hai */
-const normalizePlan = (p, i) => {
+const formatMoney = (value) =>
+  Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+const normalizePlan = (p, index) => {
   const price = Number(p.price ?? p.amount ?? p.rs ?? 0);
-  const rawPerks = p.perks || p.ott || p.benefitsList || [];
+
   return {
-    id: String(p.id || p._id || p.planId || `plan-${price}-${i}`),
+    id: String(p.id || p._id || p.planId || `plan-${price}-${index}`),
     price,
     validity: Number(p.validity ?? p.validityDays ?? 0),
     data: p.data || p.dataBenefit || "-",
-    badge: p.badge || p.title || p.name || "",
+    calls: p.calls || p.voice || "As per plan",
+    sms: p.sms || "As per plan",
+    badge: p.badge || p.title || p.name || "Recharge Plan",
     tab: p.tab || p.category || "Popular",
-    tags: Array.isArray(p.tags) ? p.tags.map((t) => String(t).toLowerCase()) : [],
+    tags: Array.isArray(p.tags)
+      ? p.tags.map((tag) => String(tag).toLowerCase())
+      : [],
     benefits: p.benefits || p.description || "",
-    perks: Array.isArray(rawPerks) ? rawPerks : [],
-    extra: Number(p.extra || 0),
+    perks: Array.isArray(p.perks)
+      ? p.perks
+      : Array.isArray(p.ott)
+      ? p.ott
+      : [],
   };
 };
 
-/* perk name -> icon + color */
-const perkStyle = (name) => {
-  switch (name) {
-    case "5G":
-    case "4G+5G":
-      return { icon: <span className="text-[10px] font-extrabold">{name}</span>, cls: "bg-indigo-600 text-white" };
-    case "JioHotstar":
-      return { icon: <Film size={16} />, cls: "bg-fuchsia-500/20 text-fuchsia-300" };
-    case "Canva":
-      return { icon: <Palette size={16} />, cls: "bg-cyan-500/20 text-cyan-300" };
-    case "YouTube":
-    case "OTT":
-    case "Prime":
-    case "SonyLIV":
-    case "Xstream":
-    case "Vi Movies":
-      return { icon: <Tv size={16} />, cls: "bg-red-500/20 text-red-300" };
-    case "Cloud":
-      return { icon: <Cloud size={16} />, cls: "bg-sky-500/20 text-sky-300" };
-    case "Games":
-    case "FanCode":
-      return { icon: <Gamepad2 size={16} />, cls: "bg-emerald-500/20 text-emerald-300" };
-    default:
-      return { icon: <Wifi size={16} />, cls: "bg-slate-500/20 text-slate-300" };
+const perkIcon = (perk) => {
+  if (perk === "5G") return <Signal size={15} />;
+  if (perk === "OTT" || perk === "JioHotstar" || perk === "Vi Movies") {
+    return <Film size={15} />;
   }
+  if (perk === "Calls") return <Radio size={15} />;
+  if (perk === "Games") return <Gamepad2 size={15} />;
+  if (perk === "Cloud") return <Cloud size={15} />;
+  if (perk === "Data") return <Wifi size={15} />;
+  return <Tv size={15} />;
 };
 
 export default function RechargePage() {
@@ -244,11 +505,9 @@ export default function RechargePage() {
   const [wallet, setWallet] = useState(0);
   const [notification, setNotification] = useState(null);
 
-  /* Plan browser state */
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [activeTab, setActiveTab] = useState("Popular");
+  const [activeTab, setActiveTab] = useState("All Plans");
   const [search, setSearch] = useState("");
-  const [activeChips, setActiveChips] = useState([]);
   const [validity, setValidity] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
@@ -270,7 +529,6 @@ export default function RechargePage() {
     setTimeout(() => setNotification(null), 3500);
   };
 
-  /* Load User */
   useEffect(() => {
     try {
       const user = JSON.parse(localStorage.getItem("user") || "null");
@@ -278,23 +536,24 @@ export default function RechargePage() {
       if (user) {
         setWallet(Number(user.wallet || 0));
 
-        if (user._id || user.id) {
-          fetchHistory(user._id || user.id);
-        }
+        const id = user._id || user.id;
+        if (id) fetchHistory(id);
       }
     } catch (error) {
       console.error("User data error:", error);
     }
   }, []);
 
-  /* Operator change hone par plans backend se load karo */
+  /*
+    Backend catalogue available ho to use karo.
+    API unavailable ho to local demo catalogue use hoga.
+  */
   useEffect(() => {
     let cancelled = false;
 
     setSelectedPlan(null);
     setExpandedId(null);
-    setActiveTab("Popular");
-    setActiveChips([]);
+    setActiveTab("All Plans");
     setSearch("");
     setValidity("all");
 
@@ -307,19 +566,27 @@ export default function RechargePage() {
           params: { operator },
         });
 
-        const list = response.data?.plans || response.data?.data || [];
+        const list =
+          response.data?.plans ||
+          response.data?.data ||
+          [];
 
         if (!Array.isArray(list) || list.length === 0) {
-          throw new Error("No plans from server");
+          throw new Error("No plans available from API");
         }
 
-        if (!cancelled) setPlans(list.map(normalizePlan));
+        if (!cancelled) {
+          setPlans(list.map(normalizePlan));
+          setPlansNotice("Plans loaded from server.");
+        }
       } catch (error) {
-        console.error("Plans Error:", error);
+        console.info("Using local demo plans:", error.message);
 
         if (!cancelled) {
-          setPlans((FALLBACK_PLANS[operator] || []).map(normalizePlan));
-          setPlansNotice("Live plans unavailable. Showing sample plans.");
+          setPlans((DEMO_PLANS[operator] || []).map(normalizePlan));
+          setPlansNotice(
+            "Demo catalogue: sample plans only. Official operator prices and benefits may differ."
+          );
         }
       } finally {
         if (!cancelled) setPlansLoading(false);
@@ -333,16 +600,13 @@ export default function RechargePage() {
     };
   }, [operator]);
 
-  /* Fetch History */
   const fetchHistory = async (id) => {
     if (!id) return;
 
     try {
       setHistoryLoading(true);
-
       const response = await api.get(`/recharge/history/${id}`);
-
-      setHistory(response.data.history || []);
+      setHistory(response.data?.history || []);
     } catch (error) {
       console.error("Recharge History Error:", error);
     } finally {
@@ -350,56 +614,53 @@ export default function RechargePage() {
     }
   };
 
-  /* Tabs, chips aur validity options plans se hi bante hain */
-  const tabs = useMemo(() => {
-    const found = [...new Set(plans.map((p) => p.tab))];
-    return found.sort((a, b) => (a === "Popular" ? -1 : b === "Popular" ? 1 : 0));
-  }, [plans]);
-
-  const currentTab = tabs.includes(activeTab) ? activeTab : tabs[0];
-
-  const chipOptions = useMemo(() => {
-    const found = [...new Set(plans.flatMap((p) => p.tags))];
-    return found.map((key) => ({ key, label: TAG_LABELS[key] || key.toUpperCase() }));
-  }, [plans]);
-
-  const validityOptions = useMemo(() => {
-    const days = [...new Set(plans.map((p) => p.validity))]
-      .filter(Boolean)
-      .sort((a, b) => a - b);
-    return [
-      { value: "all", label: "All validity" },
-      ...days.map((d) => ({ value: String(d), label: `${d} Days` })),
-    ];
-  }, [plans]);
-
-  /* Filtered plans */
   const filteredPlans = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const query = search.trim().toLowerCase();
 
-    return plans.filter((p) => {
-      /* search active ho to saare tabs me dhundho */
-      if (!q && p.tab !== currentTab) return false;
-
-      if (q) {
-        const haystack = `${p.price} ${p.data} ${p.badge} ${p.benefits} ${p.validity} days`.toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-
-      if (activeChips.length && !activeChips.every((c) => p.tags.includes(c))) {
+    return plans.filter((plan) => {
+      if (activeTab !== "All Plans" && plan.tab !== activeTab) {
         return false;
       }
 
-      if (validity !== "all" && String(p.validity) !== validity) return false;
+      if (validity !== "all" && String(plan.validity) !== validity) {
+        return false;
+      }
+
+      if (query) {
+        const searchable = [
+          plan.price,
+          plan.data,
+          plan.badge,
+          plan.benefits,
+          plan.validity,
+          plan.calls,
+          plan.sms,
+          plan.tab,
+          ...plan.perks,
+        ]
+          .join(" ")
+          .toLowerCase();
+
+        if (!searchable.includes(query)) return false;
+      }
 
       return true;
     });
-  }, [plans, currentTab, search, activeChips, validity]);
+  }, [plans, activeTab, validity, search]);
 
-  const toggleChip = (key) =>
-    setActiveChips((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+  const validityOptions = useMemo(() => {
+    const days = [...new Set(plans.map((plan) => plan.validity))]
+      .filter(Boolean)
+      .sort((a, b) => a - b);
+
+    return [
+      { value: "all", label: "All Validity" },
+      ...days.map((day) => ({
+        value: String(day),
+        label: `${day} Days`,
+      })),
+    ];
+  }, [plans]);
 
   const selectPlan = (plan) => {
     setSelectedPlan(plan);
@@ -408,15 +669,14 @@ export default function RechargePage() {
 
   const handleAmountChange = (value) => {
     setAmount(value);
-    /* manual amount badla to plan selection hata do */
+
     if (selectedPlan && Number(value) !== selectedPlan.price) {
       setSelectedPlan(null);
     }
   };
 
-  /* Recharge */
-  const handleRecharge = async (e) => {
-    e.preventDefault();
+  const handleRecharge = async (event) => {
+    event.preventDefault();
 
     if (!/^[6-9]\d{9}$/.test(mobile)) {
       showNotification("error", "Please enter a valid 10 digit mobile number.");
@@ -435,7 +695,13 @@ export default function RechargePage() {
       return;
     }
 
-    const user = JSON.parse(localStorage.getItem("user") || "null");
+    let user;
+
+    try {
+      user = JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      user = null;
+    }
 
     if (!user || !(user._id || user.id)) {
       showNotification("error", "Please login again.");
@@ -450,14 +716,13 @@ export default function RechargePage() {
         mobile,
         operator,
         amount: rechargeAmount,
-        /* optional: backend chahe to plan details save kar sakta hai */
         planId: selectedPlan?.id || null,
         validity: selectedPlan?.validity || null,
         data: selectedPlan?.data || null,
       });
 
-      if (!response.data.success) {
-        throw new Error(response.data.message || "Recharge failed");
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "Recharge failed");
       }
 
       if (response.data.walletBalance !== undefined) {
@@ -468,6 +733,11 @@ export default function RechargePage() {
 
         localStorage.setItem("user", JSON.stringify(updatedUser));
         setWallet(Number(response.data.walletBalance));
+      } else {
+        /*
+          Current backend walletBalance return na kare to
+          local preview update mat karo. History refresh karo.
+        */
       }
 
       await fetchHistory(user._id || user.id);
@@ -475,11 +745,10 @@ export default function RechargePage() {
       setMobile("");
       setAmount("");
       setSelectedPlan(null);
-      setOperator("Jio");
 
       showNotification(
         "success",
-        response.data.message || "Recharge request submitted successfully."
+        response.data.message || "Demo recharge request submitted."
       );
     } catch (error) {
       console.error("Recharge Error:", error);
@@ -497,8 +766,6 @@ export default function RechargePage() {
 
   return (
     <main className="min-h-screen flex bg-[#0b1220] text-white">
-
-      {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/70 z-40 lg:hidden"
@@ -506,10 +773,11 @@ export default function RechargePage() {
         />
       )}
 
-      {/* Sidebar */}
       <div
         className={`fixed lg:sticky top-0 left-0 z-50 h-screen transition-transform duration-300 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          sidebarOpen
+            ? "translate-x-0"
+            : "-translate-x-full lg:translate-x-0"
         }`}
       >
         <div className="relative h-full">
@@ -523,10 +791,7 @@ export default function RechargePage() {
         </div>
       </div>
 
-      {/* Main Content */}
       <section className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-
-        {/* Notification */}
         {notification && (
           <div
             className={`fixed top-5 right-5 left-5 sm:left-auto z-[100] sm:max-w-sm p-4 rounded-2xl shadow-2xl border ${
@@ -548,7 +813,6 @@ export default function RechargePage() {
 
         {/* Header */}
         <header className="bg-[#151f32] border border-slate-700/70 rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-5 shadow-xl">
-
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -562,61 +826,70 @@ export default function RechargePage() {
                 <div className="p-2.5 bg-blue-500/15 rounded-xl">
                   <Smartphone className="text-blue-400" size={24} />
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold">Mobile Recharge</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold">
+                  Mobile Recharge
+                </h1>
               </div>
               <p className="text-slate-400 text-sm mt-2">
-                Recharge your mobile quickly and securely.
+                Jio, Airtel and Vi demo recharge plans.
               </p>
             </div>
           </div>
 
-          {/* Wallet Balance */}
-          <div className="bg-gradient-to-r from-emerald-600 to-green-500 px-5 py-4 rounded-2xl flex items-center gap-4 shadow-lg shadow-emerald-900/20 w-full sm:w-auto">
+          <div className="bg-gradient-to-r from-emerald-600 to-green-500 px-5 py-4 rounded-2xl flex items-center gap-4 shadow-lg w-full sm:w-auto">
             <div className="bg-white/20 p-3 rounded-xl">
               <Wallet size={24} />
             </div>
             <div>
-              <p className="text-white/80 text-xs font-medium">Available Balance</p>
+              <p className="text-white/80 text-xs font-medium">
+                Available Balance
+              </p>
               <h2 className="text-2xl font-bold">
-                ₹
-                {wallet.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+                ₹{formatMoney(wallet)}
               </h2>
             </div>
           </div>
         </header>
 
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mt-7">
+        {/* Demo Notice */}
+        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <ShieldCheck className="text-amber-400 shrink-0 mt-0.5" size={20} />
+          <div>
+            <p className="text-sm font-bold text-amber-300">
+              Demo Recharge Catalogue
+            </p>
+            <p className="text-xs text-amber-100/70 mt-1 leading-5">
+              Plans are sample data for testing the MaxPay interface.
+              Actual operator tariffs, benefits and SIM recharge are not
+              connected in this demo.
+            </p>
+          </div>
+        </div>
 
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mt-7">
           {/* Recharge Form */}
           <div className="xl:col-span-2">
             <div className="bg-[#151f32] border border-slate-700/70 rounded-3xl p-5 sm:p-8 shadow-xl">
-
               <div className="flex items-center gap-4 mb-8">
                 <div className="w-14 h-14 shrink-0 rounded-2xl bg-blue-500/15 flex items-center justify-center">
                   <Smartphone className="text-blue-400" size={28} />
                 </div>
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-bold">New Recharge</h2>
+                  <h2 className="text-xl sm:text-2xl font-bold">
+                    New Recharge
+                  </h2>
                   <p className="text-slate-400 text-sm mt-1">
-                    Enter your mobile recharge details
+                    Select operator and choose your demo plan.
                   </p>
                 </div>
               </div>
 
               <form onSubmit={handleRecharge} className="space-y-6">
-
-                {/* Mobile + Operator side by side on tablet/desktop */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Mobile Number */}
                   <div>
                     <label className="block text-sm font-semibold text-slate-200 mb-3">
                       Mobile Number
                     </label>
-
                     <div className="relative">
                       <Smartphone
                         className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
@@ -627,32 +900,56 @@ export default function RechargePage() {
                         inputMode="numeric"
                         maxLength={10}
                         value={mobile}
-                        onChange={(e) =>
-                          setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))
+                        onChange={(event) =>
+                          setMobile(
+                            event.target.value.replace(/\D/g, "").slice(0, 10)
+                          )
                         }
                         placeholder="Enter 10 digit mobile number"
-                        className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-5 py-4 text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                        className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-5 py-4 text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                       />
                     </div>
                   </div>
 
-                  {/* Operator */}
                   <div>
                     <label className="block text-sm font-semibold text-slate-200 mb-3">
                       Select Operator
                     </label>
-
                     <select
                       value={operator}
-                      onChange={(e) => setOperator(e.target.value)}
-                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl px-5 py-4 text-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition cursor-pointer"
+                      onChange={(event) => setOperator(event.target.value)}
+                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl px-5 py-4 text-white outline-none focus:border-blue-500 cursor-pointer"
                     >
                       <option value="Jio">Jio</option>
                       <option value="Airtel">Airtel</option>
                       <option value="Vi">Vi</option>
-                      <option value="BSNL">BSNL</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Operator selector cards */}
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { name: "Jio", color: "border-blue-500", text: "text-blue-400" },
+                    { name: "Airtel", color: "border-red-500", text: "text-red-400" },
+                    { name: "Vi", color: "border-fuchsia-500", text: "text-fuchsia-400" },
+                  ].map((item) => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => setOperator(item.name)}
+                      className={`rounded-xl border p-3 text-sm font-bold transition ${
+                        operator === item.name
+                          ? `${item.color} bg-white/5 ${item.text}`
+                          : "border-slate-700 text-slate-400 hover:border-slate-500"
+                      }`}
+                    >
+                      {item.name}
+                      {operator === item.name && (
+                        <CheckCircle2 size={15} className="inline ml-2" />
+                      )}
+                    </button>
+                  ))}
                 </div>
 
                 {/* Amount */}
@@ -660,7 +957,6 @@ export default function RechargePage() {
                   <label className="block text-sm font-semibold text-slate-200 mb-3">
                     Recharge Amount
                   </label>
-
                   <div className="relative">
                     <IndianRupee
                       className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
@@ -671,21 +967,28 @@ export default function RechargePage() {
                       min="1"
                       step="1"
                       value={amount}
-                      onChange={(e) => handleAmountChange(e.target.value)}
-                      placeholder="Enter amount or pick a plan below"
-                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-5 py-4 text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                      onChange={(event) =>
+                        handleAmountChange(event.target.value)
+                      }
+                      placeholder="Enter amount or select a plan below"
+                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-5 py-4 text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
 
-                {/* ===================== PLAN BROWSER ===================== */}
+                {/* Plan Catalogue */}
                 <div>
-                  <div className="flex items-center justify-between mb-4 gap-3">
-                    <p className="text-sm font-semibold text-slate-200">
-                      Select a recharge plan
-                    </p>
-                    <span className="text-xs text-slate-500">
-                      {filteredPlans.length} plan{filteredPlans.length === 1 ? "" : "s"}
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                      <h3 className="text-base font-bold">
+                        {operator} Recharge Plans
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Choose a category and select a plan.
+                      </p>
+                    </div>
+                    <span className="text-xs text-blue-300 bg-blue-500/10 px-3 py-2 rounded-lg">
+                      {filteredPlans.length} Plans
                     </span>
                   </div>
 
@@ -698,247 +1001,277 @@ export default function RechargePage() {
                     <input
                       type="text"
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search a plan, eg 349, 5G, etc."
-                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-4 py-3.5 text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Search price, data, validity, OTT..."
+                      className="w-full bg-[#0b1220] border border-slate-600 rounded-2xl pl-12 pr-4 py-3.5 text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
                     />
                   </div>
 
-                  {/* Filter chips (horizontal scroll on mobile) */}
-                  <div className="flex gap-2.5 mt-4 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <button
-                      type="button"
-                      onClick={() => setShowFilters((s) => !s)}
-                      className={`shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm transition ${
-                        showFilters || validity !== "all"
-                          ? "border-blue-500 text-white bg-blue-500/10"
-                          : "border-slate-600 text-slate-300 hover:border-slate-400"
-                      }`}
-                    >
-                      <SlidersHorizontal size={16} />
-                      Filters
-                    </button>
+                  {/* Category tabs */}
+                  <div className="flex gap-2 mt-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {CATEGORIES.map((category) => {
+                      const count =
+                        category === "All Plans"
+                          ? plans.length
+                          : plans.filter((plan) => plan.tab === category).length;
 
-                    {chipOptions.map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={() => toggleChip(chip.key)}
-                        className={`shrink-0 px-4 py-2.5 rounded-xl border text-sm whitespace-nowrap transition ${
-                          activeChips.includes(chip.key)
-                            ? "bg-blue-600 border-blue-400 text-white"
-                            : "border-slate-600 text-slate-300 hover:border-slate-400"
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
+                      if (category !== "All Plans" && count === 0) return null;
+
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() => setActiveTab(category)}
+                          className={`shrink-0 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition ${
+                            activeTab === category
+                              ? "bg-blue-600 border-blue-500 text-white"
+                              : "border-slate-700 text-slate-400 hover:border-slate-500"
+                          }`}
+                        >
+                          {category}
+                          <span className="ml-2 opacity-70">{count}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {/* Validity filter panel */}
-                  {showFilters && (
-                    <div className="mt-3 bg-[#0b1220] border border-slate-700 rounded-2xl p-4">
-                      <p className="text-xs text-slate-400 mb-3">Validity</p>
-                      <div className="flex flex-wrap gap-2">
-                        {validityOptions.map((v) => (
-                          <button
-                            key={v.value}
-                            type="button"
-                            onClick={() => setValidity(v.value)}
-                            className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition ${
-                              validity === v.value
-                                ? "bg-blue-600 border-blue-400 text-white"
-                                : "border-slate-600 text-slate-300 hover:border-slate-400"
-                            }`}
-                          >
-                            {v.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  {/* Filters */}
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowFilters((value) => !value)}
+                      className="flex items-center gap-2 text-sm text-slate-300 hover:text-white"
+                    >
+                      <SlidersHorizontal size={16} />
+                      Validity Filters
+                      <ChevronDown
+                        size={16}
+                        className={showFilters ? "rotate-180" : ""}
+                      />
+                    </button>
 
-                  {/* Category tabs (horizontal scroll on mobile) */}
-                  <div className="flex gap-6 mt-5 border-b border-slate-700 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {tabs.map((tab) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setActiveTab(tab)}
-                        className={`shrink-0 pb-3 text-sm sm:text-base font-semibold whitespace-nowrap border-b-2 -mb-px transition ${
-                          currentTab === tab && !search
-                            ? "text-blue-400 border-blue-400"
-                            : "text-slate-400 border-transparent hover:text-slate-200"
-                        }`}
-                      >
-                        {tab}
-                      </button>
-                    ))}
+                    {showFilters && (
+                      <div className="mt-3 p-4 bg-[#0b1220] border border-slate-700 rounded-2xl">
+                        <p className="text-xs text-slate-400 mb-3">
+                          Select Validity
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {validityOptions.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              onClick={() => setValidity(option.value)}
+                              className={`px-3 py-2 rounded-lg border text-xs ${
+                                validity === option.value
+                                  ? "bg-blue-600 border-blue-500 text-white"
+                                  : "border-slate-700 text-slate-300"
+                              }`}
+                            >
+                              {option.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {selectedPlan && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-blue-500/10 border border-blue-500/40 rounded-2xl px-4 py-3">
-                      <p className="text-sm">
-                        <span className="text-slate-400">Selected: </span>
-                        <span className="font-bold">₹{selectedPlan.price}</span>
-                        <span className="text-slate-300">
-                          {" "}• {selectedPlan.validity} Days • {selectedPlan.data}
-                        </span>
-                      </p>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl px-4 py-3">
+                      <div>
+                        <p className="text-xs text-emerald-300">
+                          Selected Plan
+                        </p>
+                        <p className="font-bold mt-1">
+                          ₹{selectedPlan.price} • {selectedPlan.validity} Days
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          {selectedPlan.data}
+                        </p>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedPlan(null);
                           setAmount("");
                         }}
-                        className="text-xs font-semibold text-red-300 hover:text-red-200"
+                        className="text-xs font-semibold text-red-300"
                       >
-                        Clear
+                        Clear Selection
                       </button>
                     </div>
                   )}
 
                   {plansNotice && (
-                    <p className="mt-3 text-xs text-yellow-400">{plansNotice}</p>
+                    <p className="mt-3 text-xs text-amber-400 leading-5">
+                      {plansNotice}
+                    </p>
                   )}
 
                   {/* Plan cards */}
                   {plansLoading ? (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
-                      {[0, 1, 2, 3].map((n) => (
+                      {[1, 2, 3, 4].map((item) => (
                         <div
-                          key={n}
-                          className="h-40 rounded-2xl bg-[#0b1220] border border-slate-800 animate-pulse"
+                          key={item}
+                          className="h-48 rounded-2xl bg-[#0b1220] border border-slate-800 animate-pulse"
                         />
                       ))}
                     </div>
                   ) : filteredPlans.length === 0 ? (
                     <div className="text-center py-12 mt-5 bg-[#0b1220] rounded-2xl border border-slate-800">
-                      <p className="text-slate-300 font-medium">No plans found</p>
-                      <p className="text-slate-500 text-sm mt-2">
-                        Try another search, tab or clear the filters.
+                      <Search size={30} className="mx-auto text-slate-600 mb-3" />
+                      <p className="text-slate-300 font-medium">
+                        No plans found
                       </p>
+                      <p className="text-slate-500 text-sm mt-2">
+                        Try another category or clear your filters.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          setValidity("all");
+                          setActiveTab("All Plans");
+                        }}
+                        className="mt-4 text-blue-400 text-sm font-semibold"
+                      >
+                        Clear Filters
+                      </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5 max-h-[640px] overflow-y-auto pr-1">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5 max-h-[720px] overflow-y-auto pr-1">
                       {filteredPlans.map((plan) => {
                         const isSelected = selectedPlan?.id === plan.id;
-                        const isOpen = expandedId === plan.id;
+                        const isExpanded = expandedId === plan.id;
 
                         return (
                           <div
                             key={plan.id}
-                            onClick={() => selectPlan(plan)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                selectPlan(plan);
-                              }
-                            }}
-                            className={`relative cursor-pointer rounded-2xl border bg-[#0b1220] overflow-hidden transition outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            className={`rounded-2xl border bg-[#0b1220] overflow-hidden transition ${
                               isSelected
-                                ? "border-blue-500 ring-2 ring-blue-500/30"
+                                ? "border-emerald-500 ring-2 ring-emerald-500/20"
                                 : "border-slate-700 hover:border-slate-500"
                             }`}
                           >
-                            {/* Badge */}
-                            <div className="inline-block max-w-[92%] bg-purple-800 text-white text-[11px] sm:text-xs font-semibold px-3 py-1.5 rounded-br-2xl truncate align-top">
-                              {plan.badge}
-                            </div>
-
-                            {/* Price / Validity / Data */}
-                            <div className="flex items-stretch gap-3 sm:gap-4 px-4 py-4">
-                              <div className="flex items-center pr-3 sm:pr-4 border-r border-slate-700">
-                                <span className="text-2xl sm:text-3xl font-extrabold">
-                                  ₹{plan.price.toLocaleString("en-IN")}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-block max-w-[80%] bg-purple-800 text-white text-[11px] font-bold px-3 py-1.5 rounded-br-xl truncate">
+                                {plan.badge}
+                              </span>
+                              {isSelected && (
+                                <span className="text-emerald-400 text-xs font-bold pr-3">
+                                  SELECTED
                                 </span>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-3 flex-1 min-w-0">
-                                <div>
-                                  <p className="text-xs text-slate-400">Validity</p>
-                                  <p className="font-semibold text-sm mt-1">
-                                    {plan.validity} Days
-                                  </p>
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="text-xs text-slate-400">Data</p>
-                                  <p className="font-semibold text-sm mt-1 break-words">
-                                    {plan.data}
-                                  </p>
-                                </div>
-                              </div>
-
-                              {isSelected ? (
-                                <CheckCircle2 className="text-blue-400 shrink-0 self-center" size={22} />
-                              ) : (
-                                <ChevronRight className="text-slate-500 shrink-0 self-center" size={20} />
                               )}
                             </div>
 
-                            {/* Benefits */}
-                            <div className="border-t border-slate-800 px-4 py-3">
-                              <p
-                                className={`text-xs sm:text-sm text-slate-400 ${
-                                  isOpen ? "" : "line-clamp-2"
-                                }`}
-                              >
-                                {plan.benefits}
-                              </p>
-
-                              <div className="flex items-center justify-between gap-3 mt-3">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  {plan.perks.map((perk) => {
-                                    const s = perkStyle(perk);
-                                    return (
-                                      <span
-                                        key={perk}
-                                        title={perk}
-                                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border border-slate-700 ${s.cls}`}
-                                      >
-                                        {s.icon}
-                                      </span>
-                                    );
-                                  })}
-                                  {plan.extra > 0 && (
-                                    <span className="text-xs font-semibold text-slate-300 ml-1">
-                                      +{plan.extra}
-                                    </span>
-                                  )}
+                            <div className="p-4">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-3xl font-extrabold">
+                                    ₹{plan.price.toLocaleString("en-IN")}
+                                  </p>
+                                  <p className="text-xs text-slate-500 mt-1">
+                                    Plan price
+                                  </p>
                                 </div>
+                                <div className="text-right">
+                                  <p className="text-xs text-slate-400">
+                                    Validity
+                                  </p>
+                                  <p className="font-bold mt-1">
+                                    {plan.validity} Days
+                                  </p>
+                                </div>
+                              </div>
 
+                              <div className="grid grid-cols-2 gap-3 mt-5">
+                                <div className="bg-slate-800/60 rounded-xl p-3">
+                                  <div className="flex items-center gap-2 text-slate-400 text-xs">
+                                    <Wifi size={15} />
+                                    Data
+                                  </div>
+                                  <p className="font-semibold text-sm mt-2">
+                                    {plan.data}
+                                  </p>
+                                </div>
+                                <div className="bg-slate-800/60 rounded-xl p-3">
+                                  <div className="flex items-center gap-2 text-slate-400 text-xs">
+                                    <Radio size={15} />
+                                    Calls
+                                  </div>
+                                  <p className="font-semibold text-sm mt-2">
+                                    {plan.calls}
+                                  </p>
+                                </div>
+                                <div className="bg-slate-800/60 rounded-xl p-3 col-span-2">
+                                  <div className="flex items-center gap-2 text-slate-400 text-xs">
+                                    <CalendarDays size={15} />
+                                    SMS Benefits
+                                  </div>
+                                  <p className="font-semibold text-sm mt-2">
+                                    {plan.sms}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap gap-2 mt-4">
+                                {plan.perks.map((perk, index) => (
+                                  <span
+                                    key={`${plan.id}-${perk}-${index}`}
+                                    className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1.5 rounded-lg text-xs text-slate-300"
+                                  >
+                                    {perkIcon(perk)}
+                                    {perk}
+                                  </span>
+                                ))}
+                              </div>
+
+                              {isExpanded && (
+                                <div className="mt-4 border-t border-slate-700 pt-3">
+                                  <p className="text-xs text-slate-400 leading-5">
+                                    {plan.benefits || "No extra details available."}
+                                  </p>
+                                  <p className="text-xs text-slate-500 mt-2">
+                                    Category: {plan.tab}
+                                  </p>
+                                </div>
+                              )}
+
+                              <div className="flex gap-2 mt-4">
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setExpandedId(isOpen ? null : plan.id);
-                                  }}
-                                  className="flex items-center gap-1 text-sm font-semibold text-purple-400 hover:text-purple-300 shrink-0"
+                                  onClick={() =>
+                                    setExpandedId(
+                                      isExpanded ? null : plan.id
+                                    )
+                                  }
+                                  className="flex-1 flex items-center justify-center gap-1.5 border border-slate-700 hover:border-slate-500 rounded-xl py-3 text-xs font-semibold text-slate-300"
                                 >
                                   Details
                                   <ChevronDown
-                                    size={16}
-                                    className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
+                                    size={15}
+                                    className={
+                                      isExpanded ? "rotate-180" : ""
+                                    }
                                   />
                                 </button>
-                              </div>
 
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  selectPlan(plan);
-                                }}
-                                className={`mt-3 w-full py-2.5 rounded-xl text-sm font-bold transition ${
-                                  isSelected
-                                    ? "bg-emerald-600 text-white"
-                                    : "bg-blue-600 hover:bg-blue-500 text-white"
-                                }`}
-                              >
-                                {isSelected ? "Selected ✓" : `Select ₹${plan.price.toLocaleString("en-IN")} plan`}
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectPlan(plan)}
+                                  className={`flex-[1.5] rounded-xl py-3 text-xs font-bold transition ${
+                                    isSelected
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-blue-600 hover:bg-blue-500 text-white"
+                                  }`}
+                                >
+                                  {isSelected ? (
+                                    "Selected ✓"
+                                  ) : (
+                                    `Select ₹${plan.price}`
+                                  )}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -946,18 +1279,17 @@ export default function RechargePage() {
                     </div>
                   )}
                 </div>
-                {/* =================== END PLAN BROWSER =================== */}
 
                 {/* Submit */}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed py-4 rounded-2xl text-white font-bold text-lg shadow-lg shadow-blue-900/30 transition"
+                  className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed py-4 rounded-2xl text-white font-bold text-lg shadow-lg transition"
                 >
                   {loading ? (
                     <>
                       <RefreshCw size={21} className="animate-spin" />
-                      Processing Recharge...
+                      Processing Demo Recharge...
                     </>
                   ) : (
                     <>
@@ -970,16 +1302,14 @@ export default function RechargePage() {
 
                 <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
                   <ShieldCheck size={15} className="text-emerald-400" />
-                  Secure wallet transaction
+                  Demo wallet transaction
                 </div>
               </form>
             </div>
           </div>
 
-          {/* Right Cards */}
+          {/* Right Side */}
           <div className="space-y-6">
-
-            {/* Preview */}
             <div className="bg-[#151f32] border border-slate-700/70 rounded-3xl p-6 shadow-xl xl:sticky xl:top-6">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <Zap size={19} className="text-yellow-400" />
@@ -989,7 +1319,9 @@ export default function RechargePage() {
               <div className="mt-6 space-y-5">
                 <div className="flex justify-between gap-3">
                   <span className="text-slate-400 text-sm">Mobile</span>
-                  <span className="font-semibold text-sm">{mobile || "----------"}</span>
+                  <span className="font-semibold text-sm">
+                    {mobile || "----------"}
+                  </span>
                 </div>
 
                 <div className="flex justify-between gap-3">
@@ -1000,12 +1332,17 @@ export default function RechargePage() {
                 {selectedPlan && (
                   <>
                     <div className="flex justify-between gap-3">
+                      <span className="text-slate-400 text-sm">Plan</span>
+                      <span className="font-semibold text-sm text-right">
+                        {selectedPlan.badge}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
                       <span className="text-slate-400 text-sm">Validity</span>
                       <span className="font-semibold text-sm">
                         {selectedPlan.validity} Days
                       </span>
                     </div>
-
                     <div className="flex justify-between gap-3">
                       <span className="text-slate-400 text-sm">Data</span>
                       <span className="font-semibold text-sm text-right">
@@ -1022,33 +1359,35 @@ export default function RechargePage() {
                   </span>
                 </div>
 
-                <div className="border-t border-slate-700 pt-4 flex justify-between">
-                  <span className="text-slate-400 text-sm">Balance After Recharge*</span>
+                <div className="border-t border-slate-700 pt-4 flex justify-between gap-3">
+                  <span className="text-slate-400 text-sm">
+                    Estimated Balance
+                  </span>
                   <span className="text-white font-bold">
-                    ₹{Math.max(0, wallet - Number(amount || 0)).toFixed(2)}
+                    ₹{formatMoney(Math.max(0, wallet - Number(amount || 0)))}
                   </span>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-500 mt-4">
-                *Estimated balance, assuming the recharge succeeds and no
-                additional charges apply.
+              <p className="text-xs text-slate-500 mt-4 leading-5">
+                Estimated balance only. Final wallet balance depends on the
+                backend transaction response.
               </p>
             </div>
 
-            {/* Service Info */}
             <div className="bg-[#151f32] border border-slate-700/70 rounded-3xl p-6 shadow-xl">
               <h2 className="text-lg font-bold">Recharge Information</h2>
 
               <div className="mt-6 space-y-5">
                 <div className="flex items-start gap-3">
                   <div className="bg-emerald-500/15 p-2 rounded-xl">
-                    <CheckCircle2 className="text-emerald-400" size={20} />
+                    <Wallet className="text-emerald-400" size={20} />
                   </div>
                   <div>
                     <p className="font-semibold text-sm">Wallet Payment</p>
                     <p className="text-slate-400 text-xs mt-1">
-                      Recharge amount will be deducted from your wallet.
+                      Demo recharge amount is processed through your existing
+                      backend.
                     </p>
                   </div>
                 </div>
@@ -1058,9 +1397,10 @@ export default function RechargePage() {
                     <ShieldCheck className="text-blue-400" size={20} />
                   </div>
                   <div>
-                    <p className="font-semibold text-sm">Secure Processing</p>
+                    <p className="font-semibold text-sm">Demo Processing</p>
                     <p className="text-slate-400 text-xs mt-1">
-                      Track your recharge status in transaction history.
+                      This does not send a real recharge request to the mobile
+                      operator.
                     </p>
                   </div>
                 </div>
@@ -1070,21 +1410,19 @@ export default function RechargePage() {
                     <Clock3 className="text-yellow-400" size={20} />
                   </div>
                   <div>
-                    <p className="font-semibold text-sm">Status Updates</p>
+                    <p className="font-semibold text-sm">Recharge History</p>
                     <p className="text-slate-400 text-xs mt-1">
-                      Recharge status depends on provider confirmation.
+                      View submitted demo transactions in your history below.
                     </p>
                   </div>
                 </div>
               </div>
             </div>
-
           </div>
         </div>
 
-        {/* Recharge History */}
+        {/* History */}
         <div className="bg-[#151f32] border border-slate-700/70 rounded-3xl p-5 sm:p-8 shadow-xl mt-7">
-
           <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
             <div>
               <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-3">
@@ -1092,11 +1430,12 @@ export default function RechargePage() {
                 Recent Recharges
               </h2>
               <p className="text-slate-400 text-sm mt-2">
-                Your latest mobile recharge transactions
+                Your latest recharge transactions
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 const id = userId();
                 if (id) fetchHistory(id);
@@ -1104,7 +1443,10 @@ export default function RechargePage() {
               disabled={historyLoading}
               className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 rounded-xl text-sm transition disabled:opacity-50"
             >
-              <RefreshCw size={16} className={historyLoading ? "animate-spin" : ""} />
+              <RefreshCw
+                size={16}
+                className={historyLoading ? "animate-spin" : ""}
+              />
               Refresh
             </button>
           </div>
@@ -1116,7 +1458,9 @@ export default function RechargePage() {
           ) : history.length === 0 ? (
             <div className="text-center py-14 bg-[#0b1220] rounded-2xl border border-slate-800">
               <History size={36} className="mx-auto text-slate-600 mb-3" />
-              <p className="text-slate-300 font-medium">No recharge history found</p>
+              <p className="text-slate-300 font-medium">
+                No recharge history found
+              </p>
               <p className="text-slate-500 text-sm mt-2">
                 Your recharge transactions will appear here.
               </p>
@@ -1126,11 +1470,21 @@ export default function RechargePage() {
               <table className="w-full min-w-[700px]">
                 <thead>
                   <tr className="border-b border-slate-700 text-left">
-                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">Mobile</th>
-                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">Operator</th>
-                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">Amount</th>
-                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">Status</th>
-                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">Transaction ID</th>
+                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">
+                      Mobile
+                    </th>
+                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">
+                      Operator
+                    </th>
+                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">
+                      Amount
+                    </th>
+                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">
+                      Status
+                    </th>
+                    <th className="py-4 px-3 text-slate-400 text-xs uppercase">
+                      Transaction ID
+                    </th>
                   </tr>
                 </thead>
 
@@ -1140,9 +1494,15 @@ export default function RechargePage() {
                       key={item._id || index}
                       className="border-b border-slate-800 hover:bg-slate-800/40 transition"
                     >
-                      <td className="py-5 px-3 font-semibold">{item.mobile}</td>
-                      <td className="px-3 text-slate-300">{item.operator}</td>
-                      <td className="px-3 font-bold text-emerald-400">₹{item.amount}</td>
+                      <td className="py-5 px-3 font-semibold">
+                        {item.mobile}
+                      </td>
+                      <td className="px-3 text-slate-300">
+                        {item.operator}
+                      </td>
+                      <td className="px-3 font-bold text-emerald-400">
+                        ₹{item.amount}
+                      </td>
                       <td className="px-3">
                         <span
                           className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
@@ -1166,7 +1526,6 @@ export default function RechargePage() {
             </div>
           )}
         </div>
-
       </section>
     </main>
   );
