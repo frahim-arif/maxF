@@ -178,12 +178,13 @@ export default function CommissionPage() {
     }));
   };
 
-  // IMPORTANT: WALLET MUST ALWAYS USE OPERATOR ALL
+  // SERVICE CHANGE
+  // Wallet always uses operator All
   const handleServiceChange = (value) => {
     setForm((old) => ({
       ...old,
       service: value,
-      operator: value === "Wallet" ? "All" : old.operator,
+      operator: value === "Wallet" ? "All" : "All",
     }));
 
     setMessage("");
@@ -292,7 +293,7 @@ export default function CommissionPage() {
         );
       }
 
-      // VERIFY RULE FROM LIVE BACKEND
+      // VERIFY RULE FROM BACKEND
       const verifyResponse = await axios.get(
         `${API}/commission/all`,
         { headers }
@@ -312,7 +313,23 @@ export default function CommissionPage() {
         );
       }
 
-      // UPDATE TABLE
+      // VERIFY SAVED VALUES
+      const valuesMatch =
+        Number(savedRule.providerCommission) ===
+          payload.providerCommission &&
+        Number(savedRule.retailerCommission) ===
+          payload.retailerCommission &&
+        Number(savedRule.ownerCommission) ===
+          payload.ownerCommission &&
+        savedRule.commissionType === payload.commissionType &&
+        savedRule.status === payload.status;
+
+      if (!valuesMatch) {
+        throw new Error(
+          "Commission rule found, but saved values do not match submitted values."
+        );
+      }
+
       setCommissions(records);
 
       setMessage(
@@ -355,6 +372,51 @@ export default function CommissionPage() {
   };
 
   const preview = calculate(previewAmount);
+
+  // WALLET DEPOSIT PREVIEW
+  const walletPreview = useMemo(() => {
+    const amount = Number(previewAmount);
+
+    const walletRule = commissions.find(
+      (item) =>
+        item.service === "Wallet" &&
+        item.operator === "All" &&
+        item.status === "Active"
+    );
+
+    const rule = editing && form.service === "Wallet"
+      ? form
+      : walletRule;
+
+    if (
+      !rule ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return {
+        available: false,
+        commission: 0,
+        total: amount > 0 ? amount : 0,
+        type: "Percent",
+        rate: 0,
+      };
+    }
+
+    const rate = Number(rule.retailerCommission || 0);
+
+    const commission =
+      rule.commissionType === "Percent"
+        ? Number(((amount * rate) / 100).toFixed(2))
+        : Number(rate.toFixed(2));
+
+    return {
+      available: true,
+      commission,
+      total: Number((amount + commission).toFixed(2)),
+      type: rule.commissionType,
+      rate,
+    };
+  }, [previewAmount, commissions, editing, form]);
 
   // REFRESH
   const refresh = async () => {
@@ -453,10 +515,7 @@ export default function CommissionPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex items-center gap-2">
-              <BadgePercent
-                className="text-blue-600"
-                size={28}
-              />
+              <BadgePercent className="text-blue-600" size={28} />
 
               <h1 className="text-2xl font-bold text-gray-900">
                 Commission Management
@@ -545,9 +604,7 @@ export default function CommissionPage() {
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-gray-900">
-                {editing
-                  ? "Edit Commission Rule"
-                  : "Add Commission Rule"}
+                {editing ? "Edit Commission Rule" : "Add Commission Rule"}
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
@@ -579,9 +636,7 @@ export default function CommissionPage() {
                 <select
                   value={form.service}
                   disabled={editing}
-                  onChange={(e) =>
-                    handleServiceChange(e.target.value)
-                  }
+                  onChange={(e) => handleServiceChange(e.target.value)}
                   className={inputClass}
                 >
                   <option value="Recharge">Recharge</option>
@@ -600,9 +655,7 @@ export default function CommissionPage() {
                 <select
                   value={form.service === "Wallet" ? "All" : form.operator}
                   disabled={editing || form.service === "Wallet"}
-                  onChange={(e) =>
-                    updateForm("operator", e.target.value)
-                  }
+                  onChange={(e) => updateForm("operator", e.target.value)}
                   className={inputClass}
                 >
                   <option value="All">All Operators</option>
@@ -632,9 +685,7 @@ export default function CommissionPage() {
 
                 <select
                   value={form.commissionType}
-                  onChange={(e) =>
-                    updateForm("commissionType", e.target.value)
-                  }
+                  onChange={(e) => updateForm("commissionType", e.target.value)}
                   className={inputClass}
                 >
                   <option value="Percent">Percentage (%)</option>
@@ -650,25 +701,17 @@ export default function CommissionPage() {
               ].map(([key, label]) => (
                 <div key={key}>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    {label} (
-                    {form.commissionType === "Percent" ? "%" : "₹"}
-                    )
+                    {label} ({form.commissionType === "Percent" ? "%" : "₹"})
                   </label>
 
                   <input
                     type="number"
                     min="0"
-                    max={
-                      form.commissionType === "Percent"
-                        ? "100"
-                        : undefined
-                    }
+                    max={form.commissionType === "Percent" ? "100" : undefined}
                     step="0.01"
                     required
                     value={form[key]}
-                    onChange={(e) =>
-                      updateForm(key, e.target.value)
-                    }
+                    onChange={(e) => updateForm(key, e.target.value)}
                     className={inputClass}
                   />
                 </div>
@@ -682,9 +725,7 @@ export default function CommissionPage() {
 
                 <select
                   value={form.status}
-                  onChange={(e) =>
-                    updateForm("status", e.target.value)
-                  }
+                  onChange={(e) => updateForm("status", e.target.value)}
                   className={inputClass}
                 >
                   <option value="Active">Active</option>
@@ -697,10 +738,7 @@ export default function CommissionPage() {
             {form.service === "Wallet" && (
               <div className="rounded-xl border border-green-200 bg-green-50 p-4">
                 <div className="flex items-start gap-3">
-                  <Wallet
-                    size={22}
-                    className="mt-1 text-green-700"
-                  />
+                  <Wallet size={22} className="mt-1 text-green-700" />
 
                   <div>
                     <h3 className="font-bold text-green-800">
@@ -708,13 +746,12 @@ export default function CommissionPage() {
                     </h3>
 
                     <p className="mt-1 text-sm text-green-700">
-                      This rule is applied when an admin approves a
-                      Manual QR wallet deposit. Retailer commission
-                      is credited to the user's wallet after approval.
+                      Retailer commission is credited to the user's wallet
+                      after the admin approves the Manual QR payment.
                     </p>
 
                     <p className="mt-2 text-xs font-semibold text-green-800">
-                      Backend service value: Wallet | Operator: All
+                      Backend service: Wallet | Operator: All
                     </p>
                   </div>
                 </div>
@@ -724,10 +761,7 @@ export default function CommissionPage() {
             {/* CALCULATOR */}
             <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
               <div className="mb-4 flex items-center gap-2">
-                <Calculator
-                  className="text-blue-600"
-                  size={21}
-                />
+                <Calculator className="text-blue-600" size={21} />
 
                 <div>
                   <h3 className="font-bold text-gray-900">
@@ -750,9 +784,7 @@ export default function CommissionPage() {
                   min="0"
                   step="0.01"
                   value={previewAmount}
-                  onChange={(e) =>
-                    setPreviewAmount(e.target.value)
-                  }
+                  onChange={(e) => setPreviewAmount(e.target.value)}
                   className={inputClass}
                 />
               </div>
@@ -767,7 +799,7 @@ export default function CommissionPage() {
                 <CommissionBox
                   title="Retailer Commission"
                   value={preview.retailer}
-                  description="Retailer wallet credit"
+                  description="Retailer wallet allocation"
                 />
 
                 <CommissionBox
@@ -784,6 +816,70 @@ export default function CommissionPage() {
               </div>
             </div>
 
+            {/* WALLET CREDIT PREVIEW */}
+            {form.service === "Wallet" && (
+              <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                <h3 className="font-bold text-green-800">
+                  Wallet Deposit Credit Preview
+                </h3>
+
+                <p className="mt-1 text-xs text-green-700">
+                  User wallet mein deposit + retailer commission credit hoga.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">Deposit Amount</span>
+                    <strong>₹{money(previewAmount)}</strong>
+                  </div>
+
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">
+                      Retailer Commission (
+                      {form.commissionType === "Percent"
+                        ? `${form.retailerCommission}%`
+                        : "Flat"}
+                      )
+                    </span>
+
+                    <strong className="text-green-700">
+                      +₹{money(
+                        form.commissionType === "Percent"
+                          ? (Number(previewAmount || 0) *
+                              Number(form.retailerCommission || 0)) /
+                              100
+                          : form.retailerCommission
+                      )}
+                    </strong>
+                  </div>
+
+                  <div className="border-t border-green-200 pt-3">
+                    <div className="flex justify-between">
+                      <span className="font-bold text-gray-900">
+                        Total Wallet Credit
+                      </span>
+
+                      <strong className="text-xl text-green-700">
+                        ₹{money(
+                          Number(previewAmount || 0) +
+                          (form.commissionType === "Percent"
+                            ? (Number(previewAmount || 0) *
+                                Number(form.retailerCommission || 0)) /
+                                100
+                            : Number(form.retailerCommission || 0))
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-xs text-amber-700">
+                  This is a preview only. Actual commission is saved
+                  with the payment request and credited after approval.
+                </p>
+              </div>
+            )}
+
             {/* SAVE BUTTON */}
             <button
               type="submit"
@@ -791,10 +887,7 @@ export default function CommissionPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
             >
               {saving ? (
-                <RefreshCw
-                  size={18}
-                  className="animate-spin"
-                />
+                <RefreshCw size={18} className="animate-spin" />
               ) : editing ? (
                 <Save size={18} />
               ) : (
@@ -825,9 +918,7 @@ export default function CommissionPage() {
 
             <select
               value={filterService}
-              onChange={(e) =>
-                setFilterService(e.target.value)
-              }
+              onChange={(e) => setFilterService(e.target.value)}
               className="rounded-xl border border-gray-300 bg-white p-2.5 text-sm"
             >
               <option value="All">All Services</option>
@@ -864,43 +955,30 @@ export default function CommissionPage() {
 
                 <tbody className="divide-y divide-gray-100">
                   {filteredCommissions.map((item) => (
-                    <tr
-                      key={item._id}
-                      className="hover:bg-gray-50"
-                    >
+                    <tr key={item._id} className="hover:bg-gray-50">
                       <td className="p-4 font-semibold text-gray-900">
                         {item.service === "Wallet"
                           ? "Wallet Deposit"
                           : item.service}
                       </td>
 
-                      <td className="p-4">
-                        {item.operator}
-                      </td>
+                      <td className="p-4">{item.operator}</td>
 
-                      <td className="p-4">
-                        {item.commissionType}
-                      </td>
+                      <td className="p-4">{item.commissionType}</td>
 
                       <td className="p-4 font-semibold">
                         {item.providerCommission}
-                        {item.commissionType === "Percent"
-                          ? "%"
-                          : " ₹"}
+                        {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
 
                       <td className="p-4 font-semibold text-green-700">
                         {item.retailerCommission}
-                        {item.commissionType === "Percent"
-                          ? "%"
-                          : " ₹"}
+                        {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
 
                       <td className="p-4">
                         {item.ownerCommission}
-                        {item.commissionType === "Percent"
-                          ? "%"
-                          : " ₹"}
+                        {item.commissionType === "Percent" ? "%" : " ₹"}
                       </td>
 
                       <td className="p-4">
@@ -933,10 +1011,7 @@ export default function CommissionPage() {
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b p-5">
             <div className="flex items-center gap-2">
-              <Crown
-                className="text-purple-600"
-                size={21}
-              />
+              <Crown className="text-purple-600" size={21} />
 
               <h2 className="text-lg font-bold text-gray-900">
                 Owner Earning History
@@ -950,8 +1025,7 @@ export default function CommissionPage() {
 
           {earningError && (
             <div className="m-4 rounded-xl bg-yellow-50 p-3 text-sm text-yellow-800">
-              Owner earning data could not be fully loaded:{" "}
-              {earningError}
+              Owner earning data could not be fully loaded: {earningError}
             </div>
           )}
 
@@ -984,15 +1058,10 @@ export default function CommissionPage() {
 
                 <tbody className="divide-y divide-gray-100">
                   {earnings.map((item) => (
-                    <tr
-                      key={item._id}
-                      className="hover:bg-gray-50"
-                    >
+                    <tr key={item._id} className="hover:bg-gray-50">
                       <td className="whitespace-nowrap p-4">
                         {item.createdAt
-                          ? new Date(
-                              item.createdAt
-                            ).toLocaleDateString("en-IN")
+                          ? new Date(item.createdAt).toLocaleDateString("en-IN")
                           : "-"}
                       </td>
 
@@ -1006,9 +1075,7 @@ export default function CommissionPage() {
                         </div>
                       </td>
 
-                      <td className="p-4">
-                        {item.service || "-"}
-                      </td>
+                      <td className="p-4">{item.service || "-"}</td>
 
                       <td className="p-4">
                         <div>
@@ -1039,7 +1106,7 @@ export default function CommissionPage() {
           )}
         </section>
 
-        {/* COMMISSION INFORMATION */}
+        {/* INFORMATION */}
         <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
           <h3 className="font-bold text-gray-900">
             How MaxPay Commission Works
@@ -1081,10 +1148,8 @@ export default function CommissionPage() {
 
           <p className="mt-4 text-xs text-gray-600">
             Wallet Deposit commission is processed by the manual
-            payment approval controller. Recharge commission is
-            handled by the recharge backend. BBPS and DMT require
-            their own transaction integration. The calculator is
-            only a preview and does not move money.
+            payment approval controller. The commission calculator
+            is only a preview and does not move money.
           </p>
         </section>
       </div>

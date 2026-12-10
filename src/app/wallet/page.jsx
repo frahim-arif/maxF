@@ -9,7 +9,6 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   BadgePercent,
-  Clock3,
   CheckCircle2,
   XCircle,
   QrCode,
@@ -58,6 +57,12 @@ export default function WalletPage() {
   const [orders, setOrders] = useState([]);
   const [paymentSetting, setPaymentSetting] = useState(null);
 
+  // Active admin wallet commission rule
+  const [commissionRule, setCommissionRule] = useState({
+    commissionType: "Percent",
+    retailerCommission: 0,
+  });
+
   const [amount, setAmount] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
   const [screenshot, setScreenshot] = useState(null);
@@ -69,47 +74,85 @@ export default function WalletPage() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
+  // LOAD WALLET DATA
   const loadWalletData = useCallback(async (currentToken) => {
     const headers = authHeaders(currentToken);
 
-    const [balanceRes, historyRes, ordersRes, settingRes] =
-      await Promise.all([
-        fetch(`${API}/wallet/balance`, { headers }),
-        fetch(`${API}/wallet/history`, { headers }),
-        fetch(`${API}/payment/wallet/my-orders`, { headers }),
-        fetch(`${API}/payment/wallet/qr-details`),
-      ]);
+    const [
+      balanceRes,
+      historyRes,
+      ordersRes,
+      settingRes,
+      commissionRes,
+    ] = await Promise.all([
+      fetch(`${API}/wallet/balance`, { headers }),
+      fetch(`${API}/wallet/history`, { headers }),
+      fetch(`${API}/payment/wallet/my-orders`, { headers }),
+      fetch(`${API}/payment/wallet/qr-details`),
+      fetch(`${API}/payment/wallet/commission-details`, { headers }),
+    ]);
 
-    const [balanceData, historyData, ordersData, settingData] =
-      await Promise.all([
-        balanceRes.json(),
-        historyRes.json(),
-        ordersRes.json(),
-        settingRes.json(),
-      ]);
+    const [
+      balanceData,
+      historyData,
+      ordersData,
+      settingData,
+      commissionData,
+    ] = await Promise.all([
+      balanceRes.json(),
+      historyRes.json(),
+      ordersRes.json(),
+      settingRes.json(),
+      commissionRes.json(),
+    ]);
 
     if (!balanceRes.ok || !balanceData.success) {
-      throw new Error(balanceData.message || "Wallet balance load nahi hua.");
+      throw new Error(
+        balanceData.message || "Wallet balance load nahi hua."
+      );
     }
 
     if (!historyRes.ok || !historyData.success) {
-      throw new Error(historyData.message || "Transaction history load nahi hui.");
+      throw new Error(
+        historyData.message || "Transaction history load nahi hui."
+      );
     }
 
     if (!ordersRes.ok || !ordersData.success) {
-      throw new Error(ordersData.message || "Payment requests load nahi hui.");
+      throw new Error(
+        ordersData.message || "Payment requests load nahi hui."
+      );
     }
 
     if (!settingRes.ok || !settingData.success) {
-      throw new Error(settingData.message || "Payment QR load nahi hua.");
+      throw new Error(
+        settingData.message || "Payment QR load nahi hua."
+      );
+    }
+
+    if (!commissionRes.ok || !commissionData.success) {
+      throw new Error(
+        commissionData.message || "Commission details load nahi hui."
+      );
     }
 
     setBalance(Number(balanceData.wallet || 0));
     setHistory(historyData.history || []);
     setOrders(ordersData.orders || []);
-    setPaymentSetting(settingData.setting || settingData.data || settingData);
+
+    setPaymentSetting(
+      settingData.setting || settingData.data || settingData
+    );
+
+    setCommissionRule({
+      commissionType: commissionData.commissionType || "Percent",
+      retailerCommission: Number(
+        commissionData.retailerCommission || 0
+      ),
+    });
   }, []);
 
+  // INITIAL LOAD
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
     const storedUser = localStorage.getItem("user");
@@ -137,6 +180,7 @@ export default function WalletPage() {
     }
   }, [loadWalletData]);
 
+  // REFRESH WALLET
   const refreshWallet = async () => {
     if (!token) return;
 
@@ -151,6 +195,38 @@ export default function WalletPage() {
     }
   };
 
+  // COMMISSION PREVIEW
+  const enteredAmount = Number(amount);
+
+  const validPreviewAmount =
+    Number.isFinite(enteredAmount) &&
+    enteredAmount >= 1 &&
+    enteredAmount <= 100000 &&
+    Math.round(enteredAmount * 100) === enteredAmount * 100;
+
+  const previewCommission = useMemo(() => {
+    if (!validPreviewAmount) return 0;
+
+    const rate = Number(commissionRule.retailerCommission || 0);
+
+    if (commissionRule.commissionType === "Percent") {
+      return Number(
+        ((enteredAmount * rate) / 100).toFixed(2)
+      );
+    }
+
+    return Number(rate.toFixed(2));
+  }, [
+    validPreviewAmount,
+    enteredAmount,
+    commissionRule,
+  ]);
+
+  const previewTotal = validPreviewAmount
+    ? Number((enteredAmount + previewCommission).toFixed(2))
+    : 0;
+
+  // ADD MONEY
   const addMoney = async () => {
     if (!token) {
       setError("Please dobara login karein.");
@@ -183,7 +259,11 @@ export default function WalletPage() {
       return;
     }
 
-    if (!["image/jpeg", "image/png", "image/webp"].includes(screenshot.type)) {
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(
+        screenshot.type
+      )
+    ) {
       setError("Only JPG, PNG aur WEBP images allowed hain.");
       return;
     }
@@ -194,31 +274,58 @@ export default function WalletPage() {
       setSuccessMessage("");
 
       const formData = new FormData();
+
       formData.append("amount", String(enteredAmount));
       formData.append("paymentReference", paymentReference.trim());
       formData.append("screenshot", screenshot);
 
-      const response = await fetch(`${API}/payment/wallet/manual-order`, {
-        method: "POST",
-        headers: authHeaders(token),
-        body: formData,
-      });
+      const response = await fetch(
+        `${API}/payment/wallet/manual-order`,
+        {
+          method: "POST",
+          headers: authHeaders(token),
+          body: formData,
+        }
+      );
 
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "Payment request submit nahi hui.");
+        throw new Error(
+          data.message || "Payment request submit nahi hui."
+        );
       }
 
+      const savedCommission = Number(
+        data.order?.commissionAmount ??
+        data.breakdown?.commissionAmount ??
+        0
+      );
+
+      const savedTotal = Number(
+        data.order?.totalCredit ??
+        data.breakdown?.totalCredit ??
+        (enteredAmount + savedCommission)
+      );
+
       setSuccessMessage(
-        "Payment request submit ho gayi. Admin approval ka wait karein."
+        `Payment request submit ho gayi. Deposit ₹${formatMoney(
+          enteredAmount
+        )} + Commission ₹${formatMoney(
+          savedCommission
+        )} = Total ₹${formatMoney(
+          savedTotal
+        )}. Admin approval ka wait karein.`
       );
 
       setAmount("");
       setPaymentReference("");
       setScreenshot(null);
 
-      const fileInput = document.getElementById("payment-screenshot");
+      const fileInput = document.getElementById(
+        "payment-screenshot"
+      );
+
       if (fileInput) fileInput.value = "";
 
       await loadWalletData(token);
@@ -230,20 +337,36 @@ export default function WalletPage() {
     }
   };
 
+  // WALLET TOTALS
   const totals = useMemo(() => {
     const totalCredit = history
-      .filter((item) => ["Credit", "Refund"].includes(item.type))
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      .filter((item) =>
+        ["Credit", "Refund"].includes(item.type)
+      )
+      .reduce(
+        (sum, item) => sum + Number(item.amount || 0),
+        0
+      );
 
     const totalDebit = history
       .filter((item) => item.type === "Debit")
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      .reduce(
+        (sum, item) => sum + Number(item.amount || 0),
+        0
+      );
 
     const totalCommission = history
       .filter((item) => item.type === "Commission")
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      .reduce(
+        (sum, item) => sum + Number(item.amount || 0),
+        0
+      );
 
-    return { totalCredit, totalDebit, totalCommission };
+    return {
+      totalCredit,
+      totalDebit,
+      totalCommission,
+    };
   }, [history]);
 
   const qrImage = paymentSetting?.qrImage;
@@ -254,7 +377,9 @@ export default function WalletPage() {
       : `${SERVER_URL}${qrImage.startsWith("/") ? "" : "/"}${qrImage}`
     : null;
 
-  const pendingOrders = orders.filter((item) => item.status === "Pending");
+  const pendingOrders = orders.filter(
+    (item) => item.status === "Pending"
+  );
 
   const getStatusClass = (status) => {
     if (status === "Success") {
@@ -296,8 +421,13 @@ export default function WalletPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-950 text-white">
         <div className="text-center">
-          <RefreshCw className="mx-auto mb-3 animate-spin text-blue-400" size={32} />
-          <p className="text-sm text-slate-400">Loading wallet...</p>
+          <RefreshCw
+            className="mx-auto mb-3 animate-spin text-blue-400"
+            size={32}
+          />
+          <p className="text-sm text-slate-400">
+            Loading wallet...
+          </p>
         </div>
       </main>
     );
@@ -326,7 +456,7 @@ export default function WalletPage() {
       <section className="min-w-0 flex-1 p-3 sm:p-5 lg:p-7">
         <div className="mx-auto max-w-6xl">
 
-          {/* Header */}
+          {/* HEADER */}
           <header className="mb-5 flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
             <button
               type="button"
@@ -338,7 +468,9 @@ export default function WalletPage() {
             </button>
 
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-bold sm:text-2xl">My Wallet</h1>
+              <h1 className="text-xl font-bold sm:text-2xl">
+                My Wallet
+              </h1>
               <p className="mt-1 text-xs text-slate-400">
                 Welcome, {user?.name || "User"}
               </p>
@@ -360,7 +492,7 @@ export default function WalletPage() {
             </button>
           </header>
 
-          {/* Messages */}
+          {/* MESSAGES */}
           {error && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
               <AlertCircle size={18} className="shrink-0" />
@@ -373,15 +505,19 @@ export default function WalletPage() {
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
               <CheckCircle2 size={18} className="shrink-0" />
               <span className="flex-1">{successMessage}</span>
-              <button onClick={() => setSuccessMessage("")}>×</button>
+              <button onClick={() => setSuccessMessage("")}>
+                ×
+              </button>
             </div>
           )}
 
-          {/* Wallet Balance */}
+          {/* WALLET BALANCE */}
           <section className="mb-5 rounded-2xl bg-gradient-to-r from-blue-700 to-indigo-700 p-5 sm:p-7">
             <div className="flex items-center gap-2 text-blue-100">
               <Wallet size={22} />
-              <span className="text-sm font-medium">Available Balance</span>
+              <span className="text-sm font-medium">
+                Available Balance
+              </span>
             </div>
 
             <h2 className="mt-3 break-all text-4xl font-bold sm:text-5xl">
@@ -393,34 +529,42 @@ export default function WalletPage() {
             </p>
           </section>
 
-          {/* Summary */}
+          {/* SUMMARY */}
           <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <p className="text-sm text-slate-400">Total Credit</p>
+              <p className="text-sm text-slate-400">
+                Total Credit
+              </p>
               <p className="mt-2 text-2xl font-bold text-emerald-400">
                 ₹{formatMoney(totals.totalCredit)}
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <p className="text-sm text-slate-400">Total Debit</p>
+              <p className="text-sm text-slate-400">
+                Total Debit
+              </p>
               <p className="mt-2 text-2xl font-bold text-red-400">
                 ₹{formatMoney(totals.totalDebit)}
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <p className="text-sm text-slate-400">Total Commission</p>
+              <p className="text-sm text-slate-400">
+                Total Commission
+              </p>
               <p className="mt-2 text-2xl font-bold text-emerald-400">
                 ₹{formatMoney(totals.totalCommission)}
               </p>
             </div>
           </section>
 
-          {/* Add Money */}
+          {/* ADD MONEY */}
           <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
             <div className="mb-5">
-              <h2 className="text-lg font-bold">Add Money</h2>
+              <h2 className="text-lg font-bold">
+                Add Money
+              </h2>
               <p className="mt-1 text-sm text-slate-400">
                 QR scan karke payment karein aur details submit karein.
               </p>
@@ -458,6 +602,7 @@ export default function WalletPage() {
                       <p className="font-semibold">
                         {paymentSetting.payeeName}
                       </p>
+
                       {paymentSetting?.upiId && (
                         <p className="mt-1 break-all text-xs text-slate-400">
                           UPI ID: {paymentSetting.upiId}
@@ -468,18 +613,23 @@ export default function WalletPage() {
                 </div>
 
                 <p className="mt-3 flex items-start gap-2 text-xs text-slate-400">
-                  <ShieldCheck size={16} className="shrink-0 text-blue-400" />
+                  <ShieldCheck
+                    size={16}
+                    className="shrink-0 text-blue-400"
+                  />
                   Payment karne ke baad sahi UTR aur screenshot submit karein.
                 </p>
               </div>
 
-              {/* Form */}
+              {/* PAYMENT FORM */}
               <div>
                 <h3 className="mb-3 text-sm font-semibold">
                   Payment Details
                 </h3>
 
                 <div className="space-y-4">
+
+                  {/* AMOUNT */}
                   <div>
                     <label className="mb-2 block text-sm text-slate-300">
                       Amount (₹)
@@ -490,6 +640,7 @@ export default function WalletPage() {
                         size={17}
                         className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
                       />
+
                       <input
                         type="number"
                         min="1"
@@ -505,21 +656,70 @@ export default function WalletPage() {
                     <p className="mt-1 text-xs text-slate-500">
                       Minimum ₹1 · Maximum ₹1,00,000
                     </p>
+
+                    {/* COMMISSION PREVIEW */}
+                    {validPreviewAmount && (
+                      <div className="mt-3 rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
+                        <div className="flex justify-between gap-3 text-sm">
+                          <span className="text-slate-300">
+                            Deposit Amount
+                          </span>
+                          <span className="font-semibold">
+                            ₹{formatMoney(enteredAmount)}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex justify-between gap-3 text-sm">
+                          <span className="text-slate-300">
+                            Commission (
+                            {commissionRule.commissionType === "Percent"
+                              ? `${commissionRule.retailerCommission}%`
+                              : "Flat"}
+                            )
+                          </span>
+
+                          <span className="font-semibold text-emerald-400">
+                            +₹{formatMoney(previewCommission)}
+                          </span>
+                        </div>
+
+                        <div className="my-3 border-t border-blue-500/20" />
+
+                        <div className="flex justify-between gap-3">
+                          <span className="font-bold">
+                            Total Wallet Credit
+                          </span>
+
+                          <span className="text-lg font-bold text-emerald-400">
+                            ₹{formatMoney(previewTotal)}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xs text-amber-400">
+                          Commission admin approval ke baad wallet mein credit hoga.
+                        </p>
+                      </div>
+                    )}
                   </div>
 
+                  {/* UTR */}
                   <div>
                     <label className="mb-2 block text-sm text-slate-300">
                       UTR / Transaction Reference (Optional)
                     </label>
+
                     <input
                       type="text"
                       value={paymentReference}
-                      onChange={(e) => setPaymentReference(e.target.value)}
+                      onChange={(e) =>
+                        setPaymentReference(e.target.value)
+                      }
                       placeholder="Enter UTR number"
                       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-blue-500"
                     />
                   </div>
 
+                  {/* SCREENSHOT */}
                   <div>
                     <label className="mb-2 block text-sm text-slate-300">
                       Payment Screenshot
@@ -546,6 +746,7 @@ export default function WalletPage() {
                     </p>
                   </div>
 
+                  {/* SUBMIT */}
                   <button
                     type="button"
                     onClick={addMoney}
@@ -554,7 +755,10 @@ export default function WalletPage() {
                   >
                     {adding ? (
                       <>
-                        <RefreshCw size={17} className="animate-spin" />
+                        <RefreshCw
+                          size={17}
+                          className="animate-spin"
+                        />
                         Submitting...
                       </>
                     ) : (
@@ -573,11 +777,13 @@ export default function WalletPage() {
             </div>
           </section>
 
-          {/* Payment Requests */}
+          {/* PAYMENT REQUESTS */}
           <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold">Payment Requests</h2>
+                <h2 className="text-lg font-bold">
+                  Payment Requests
+                </h2>
                 <p className="mt-1 text-xs text-slate-400">
                   Apni submitted payments ka status dekhein.
                 </p>
@@ -594,86 +800,155 @@ export default function WalletPage() {
               </p>
             ) : (
               <div className="space-y-3">
-                {orders.map((order) => (
-                  <div
-                    key={order._id}
-                    className="rounded-lg border border-slate-800 bg-slate-950 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-xs text-slate-500">Amount</p>
-                        <p className="mt-1 text-xl font-bold">
-                          ₹{formatMoney(order.amount)}
-                        </p>
-                      </div>
+                {orders.map((order) => {
+                  const orderCommission = Number(
+                    order.commissionAmount || 0
+                  );
 
-                      <span
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusClass(
-                          order.status
-                        )}`}
-                      >
-                        {order.status}
-                      </span>
-                    </div>
+                  const orderTotal = Number(
+                    order.totalCredit ??
+                    (Number(order.amount || 0) + orderCommission)
+                  );
 
-                    <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 text-xs">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <span className="text-slate-500">Order ID</span>
-                        <span className="break-all text-slate-300">
-                          {order.merchantOrderId || order._id}
+                  return (
+                    <div
+                      key={order._id}
+                      className="rounded-lg border border-slate-800 bg-slate-950 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            Deposit Amount
+                          </p>
+
+                          <p className="mt-1 text-xl font-bold">
+                            ₹{formatMoney(order.amount)}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusClass(
+                            order.status
+                          )}`}
+                        >
+                          {order.status}
                         </span>
                       </div>
 
-                      {order.paymentReference && (
-                        <div className="flex flex-wrap justify-between gap-2">
-                          <span className="text-slate-500">UTR</span>
-                          <span className="break-all text-slate-300">
-                            {order.paymentReference}
+                      {/* ORDER AMOUNT BREAKDOWN */}
+                      <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3 text-sm">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">
+                            Deposit
                           </span>
+
+                          <span className="text-slate-200">
+                            ₹{formatMoney(order.amount)}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">
+                            Commission
+                          </span>
+
+                          <span className="text-emerald-400">
+                            +₹{formatMoney(orderCommission)}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between gap-2 border-t border-slate-700 pt-2">
+                          <span className="font-semibold text-slate-200">
+                            Total Wallet Credit
+                          </span>
+
+                          <span className="font-bold text-emerald-400">
+                            ₹{formatMoney(orderTotal)}
+                          </span>
+                        </div>
+
+                        {order.status === "Pending" && (
+                          <p className="text-xs text-amber-400">
+                            Approval ke baad ye total amount wallet mein credit hoga.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 text-xs">
+
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="text-slate-500">
+                            Order ID
+                          </span>
+
+                          <span className="break-all text-slate-300">
+                            {order.merchantOrderId || order._id}
+                          </span>
+                        </div>
+
+                        {order.paymentReference && (
+                          <div className="flex flex-wrap justify-between gap-2">
+                            <span className="text-slate-500">
+                              UTR
+                            </span>
+
+                            <span className="break-all text-slate-300">
+                              {order.paymentReference}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="text-slate-500">
+                            Submitted
+                          </span>
+
+                          <span className="text-slate-300">
+                            {formatDate(order.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {order.reviewRemark && (
+                        <div className="mt-3 rounded-lg bg-slate-900 p-3 text-xs">
+                          <p className="text-slate-500">
+                            Admin Remark
+                          </p>
+
+                          <p className="mt-1 text-slate-300">
+                            {order.reviewRemark}
+                          </p>
                         </div>
                       )}
 
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <span className="text-slate-500">Submitted</span>
-                        <span className="text-slate-300">
-                          {formatDate(order.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {order.reviewRemark && (
-                      <div className="mt-3 rounded-lg bg-slate-900 p-3 text-xs">
-                        <p className="text-slate-500">Admin Remark</p>
-                        <p className="mt-1 text-slate-300">
-                          {order.reviewRemark}
+                      {order.status === "Success" && (
+                        <p className="mt-3 flex items-center gap-2 text-xs text-emerald-400">
+                          <CheckCircle2 size={16} />
+                          Payment approved. Wallet credited.
                         </p>
-                      </div>
-                    )}
+                      )}
 
-                    {order.status === "Success" && (
-                      <p className="mt-3 flex items-center gap-2 text-xs text-emerald-400">
-                        <CheckCircle2 size={16} />
-                        Payment approved. Wallet credited.
-                      </p>
-                    )}
-
-                    {order.status === "Rejected" && (
-                      <p className="mt-3 flex items-center gap-2 text-xs text-red-400">
-                        <XCircle size={16} />
-                        Payment request rejected.
-                      </p>
-                    )}
-                  </div>
-                ))}
+                      {order.status === "Rejected" && (
+                        <p className="mt-3 flex items-center gap-2 text-xs text-red-400">
+                          <XCircle size={16} />
+                          Payment request rejected.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
 
-          {/* Transaction History */}
+          {/* TRANSACTION HISTORY */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold">Transaction History</h2>
+                <h2 className="text-lg font-bold">
+                  Transaction History
+                </h2>
+
                 <p className="mt-1 text-xs text-slate-400">
                   Wallet ke sabhi transactions.
                 </p>
@@ -726,6 +1001,7 @@ export default function WalletPage() {
                         <p className={`font-bold ${style.color}`}>
                           {style.sign}₹{formatMoney(item.amount)}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {item.type}
                         </p>
