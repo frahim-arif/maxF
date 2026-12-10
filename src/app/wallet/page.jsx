@@ -12,13 +12,12 @@ import {
   Clock3,
   CheckCircle2,
   XCircle,
-  ImagePlus,
-  History,
   QrCode,
-  ShieldCheck,
   Upload,
   IndianRupee,
+  History,
   AlertCircle,
+  ShieldCheck,
 } from "lucide-react";
 
 import Sidebar from "../../Components/Sidebar";
@@ -26,113 +25,89 @@ import Sidebar from "../../Components/Sidebar";
 const API = "https://maxpayb.onrender.com/api";
 const SERVER_URL = "https://maxpayb.onrender.com";
 
-const formatMoney = (amount) =>
-  Number(amount || 0).toLocaleString("en-IN", {
+const formatMoney = (value) =>
+  Number(value || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
 
-const formatDate = (date) => {
-  if (!date) return "-";
+const formatDate = (value) => {
+  if (!value) return "-";
 
-  const parsedDate = new Date(date);
+  const date = new Date(value);
 
-  if (Number.isNaN(parsedDate.getTime())) return "-";
+  if (Number.isNaN(date.getTime())) return "-";
 
-  return parsedDate.toLocaleString("en-IN", {
+  return date.toLocaleString("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
   });
 };
 
-const positiveTypes = ["Credit", "Refund", "Commission"];
+const authHeaders = (token) => ({
+  Authorization: `Bearer ${token}`,
+});
 
 export default function WalletPage() {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const [balance, setBalance] = useState(0);
   const [history, setHistory] = useState([]);
   const [orders, setOrders] = useState([]);
   const [paymentSetting, setPaymentSetting] = useState(null);
 
-  const [balance, setBalance] = useState(0);
+  const [amount, setAmount] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [screenshot, setScreenshot] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  const [addAmount, setAddAmount] = useState("");
-  const [paymentReference, setPaymentReference] = useState("");
-  const [screenshot, setScreenshot] = useState(null);
-
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const authHeaders = (currentToken) => ({
-    Authorization: `Bearer ${currentToken}`,
-  });
-
-  const fetchBalance = async (currentToken) => {
-    const res = await fetch(`${API}/wallet/balance`, {
-      headers: authHeaders(currentToken),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.message || "Unable to fetch wallet balance");
-    }
-
-    setBalance(Number(data.wallet || 0));
-  };
-
-  const fetchWalletHistory = async (currentToken) => {
-    const res = await fetch(`${API}/wallet/history`, {
-      headers: authHeaders(currentToken),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.message || "Unable to fetch wallet history");
-    }
-
-    setHistory(data.history || []);
-  };
-
-  const fetchOrders = async (currentToken) => {
-    const res = await fetch(`${API}/payment/wallet/my-orders`, {
-      headers: authHeaders(currentToken),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.message || "Unable to fetch payment requests");
-    }
-
-    setOrders(data.orders || []);
-  };
-
-  const fetchPaymentSetting = async () => {
-    const res = await fetch(`${API}/payment/wallet/qr-details`);
-    const data = await res.json();
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.message || "Unable to load payment QR");
-    }
-
-    setPaymentSetting(data.setting || data.data || data);
-  };
-
   const loadWalletData = useCallback(async (currentToken) => {
-    await Promise.all([
-      fetchBalance(currentToken),
-      fetchWalletHistory(currentToken),
-      fetchOrders(currentToken),
-      fetchPaymentSetting(),
-    ]);
+    const headers = authHeaders(currentToken);
+
+    const [balanceRes, historyRes, ordersRes, settingRes] =
+      await Promise.all([
+        fetch(`${API}/wallet/balance`, { headers }),
+        fetch(`${API}/wallet/history`, { headers }),
+        fetch(`${API}/payment/wallet/my-orders`, { headers }),
+        fetch(`${API}/payment/wallet/qr-details`),
+      ]);
+
+    const [balanceData, historyData, ordersData, settingData] =
+      await Promise.all([
+        balanceRes.json(),
+        historyRes.json(),
+        ordersRes.json(),
+        settingRes.json(),
+      ]);
+
+    if (!balanceRes.ok || !balanceData.success) {
+      throw new Error(balanceData.message || "Wallet balance load nahi hua.");
+    }
+
+    if (!historyRes.ok || !historyData.success) {
+      throw new Error(historyData.message || "Transaction history load nahi hui.");
+    }
+
+    if (!ordersRes.ok || !ordersData.success) {
+      throw new Error(ordersData.message || "Payment requests load nahi hui.");
+    }
+
+    if (!settingRes.ok || !settingData.success) {
+      throw new Error(settingData.message || "Payment QR load nahi hua.");
+    }
+
+    setBalance(Number(balanceData.wallet || 0));
+    setHistory(historyData.history || []);
+    setOrders(ordersData.orders || []);
+    setPaymentSetting(settingData.setting || settingData.data || settingData);
   }, []);
 
   useEffect(() => {
@@ -140,26 +115,24 @@ export default function WalletPage() {
     const storedUser = localStorage.getItem("user");
 
     if (!storedToken || !storedUser) {
-      setError("Login session missing. Please login again.");
+      setError("Login session nahi mila. Please dobara login karein.");
       setLoading(false);
       return;
     }
 
     try {
-      const parsedUser = JSON.parse(storedUser);
-
       setToken(storedToken);
-      setUser(parsedUser);
+      setUser(JSON.parse(storedUser));
 
       loadWalletData(storedToken)
         .catch((err) => {
-          console.error("Wallet Loading Error:", err);
-          setError(err.message || "Unable to load wallet");
+          console.error("Wallet Error:", err);
+          setError(err.message || "Wallet load nahi hua.");
         })
         .finally(() => setLoading(false));
     } catch (err) {
       console.error(err);
-      setError("Invalid login session. Please login again.");
+      setError("Login session invalid hai. Please dobara login karein.");
       setLoading(false);
     }
   }, [loadWalletData]);
@@ -172,7 +145,7 @@ export default function WalletPage() {
       setError("");
       await loadWalletData(token);
     } catch (err) {
-      setError(err.message || "Unable to refresh wallet");
+      setError(err.message || "Wallet refresh nahi hua.");
     } finally {
       setRefreshing(false);
     }
@@ -180,24 +153,28 @@ export default function WalletPage() {
 
   const addMoney = async () => {
     if (!token) {
-      setError("Please login again.");
+      setError("Please dobara login karein.");
       return;
     }
 
-    const amount = Number(addAmount);
+    const enteredAmount = Number(amount);
 
-    if (!Number.isFinite(amount) || amount < 1 || amount > 100000) {
+    if (
+      !Number.isFinite(enteredAmount) ||
+      enteredAmount < 1 ||
+      enteredAmount > 100000
+    ) {
       setError("Amount ₹1 se ₹1,00,000 ke beech hona chahiye.");
       return;
     }
 
-    if (Math.round(amount * 100) !== amount * 100) {
+    if (Math.round(enteredAmount * 100) !== enteredAmount * 100) {
       setError("Maximum 2 decimal places allowed.");
       return;
     }
 
     if (!screenshot) {
-      setError("Please upload your payment screenshot.");
+      setError("Payment screenshot upload karein.");
       return;
     }
 
@@ -206,9 +183,7 @@ export default function WalletPage() {
       return;
     }
 
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-    if (!allowedTypes.includes(screenshot.type)) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(screenshot.type)) {
       setError("Only JPG, PNG aur WEBP images allowed hain.");
       return;
     }
@@ -219,41 +194,37 @@ export default function WalletPage() {
       setSuccessMessage("");
 
       const formData = new FormData();
-
-      formData.append("amount", String(amount));
+      formData.append("amount", String(enteredAmount));
       formData.append("paymentReference", paymentReference.trim());
       formData.append("screenshot", screenshot);
 
-      const res = await fetch(`${API}/payment/wallet/manual-order`, {
+      const response = await fetch(`${API}/payment/wallet/manual-order`, {
         method: "POST",
         headers: authHeaders(token),
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await response.json();
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Payment request failed");
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Payment request submit nahi hui.");
       }
 
       setSuccessMessage(
-        "Payment request submitted successfully. Please wait for admin approval."
+        "Payment request submit ho gayi. Admin approval ka wait karein."
       );
 
-      setAddAmount("");
+      setAmount("");
       setPaymentReference("");
       setScreenshot(null);
 
       const fileInput = document.getElementById("payment-screenshot");
-
-      if (fileInput) {
-        fileInput.value = "";
-      }
+      if (fileInput) fileInput.value = "";
 
       await loadWalletData(token);
     } catch (err) {
       console.error("Add Money Error:", err);
-      setError(err.message || "Something went wrong");
+      setError(err.message || "Something went wrong.");
     } finally {
       setAdding(false);
     }
@@ -261,7 +232,7 @@ export default function WalletPage() {
 
   const totals = useMemo(() => {
     const totalCredit = history
-      .filter((item) => positiveTypes.includes(item.type))
+      .filter((item) => ["Credit", "Refund"].includes(item.type))
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
     const totalDebit = history
@@ -272,11 +243,7 @@ export default function WalletPage() {
       .filter((item) => item.type === "Commission")
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
-    return {
-      totalCredit,
-      totalDebit,
-      totalCommission,
-    };
+    return { totalCredit, totalDebit, totalCommission };
   }, [history]);
 
   const qrImage = paymentSetting?.qrImage;
@@ -287,24 +254,18 @@ export default function WalletPage() {
       : `${SERVER_URL}${qrImage.startsWith("/") ? "" : "/"}${qrImage}`
     : null;
 
-  const pendingOrders = orders.filter(
-    (item) => item.status === "Pending"
-  );
+  const pendingOrders = orders.filter((item) => item.status === "Pending");
 
-  const successfulOrders = orders.filter(
-    (item) => item.status === "Success"
-  );
-
-  const getStatusStyle = (status) => {
+  const getStatusClass = (status) => {
     if (status === "Success") {
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-400";
+      return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
     }
 
     if (status === "Rejected") {
-      return "border-red-500/30 bg-red-500/10 text-red-400";
+      return "bg-red-500/10 text-red-400 border-red-500/20";
     }
 
-    return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+    return "bg-amber-500/10 text-amber-400 border-amber-500/20";
   };
 
   const getTransactionStyle = (type) => {
@@ -312,7 +273,6 @@ export default function WalletPage() {
       return {
         icon: BadgePercent,
         color: "text-emerald-400",
-        background: "bg-emerald-500/10",
         sign: "+",
       };
     }
@@ -321,7 +281,6 @@ export default function WalletPage() {
       return {
         icon: ArrowDownToLine,
         color: "text-emerald-400",
-        background: "bg-emerald-500/10",
         sign: "+",
       };
     }
@@ -329,33 +288,32 @@ export default function WalletPage() {
     return {
       icon: ArrowUpFromLine,
       color: "text-red-400",
-      background: "bg-red-500/10",
       sign: "-",
     };
   };
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-white">
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 text-white">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-700 border-t-blue-500" />
-          <p className="text-sm text-slate-400">Loading your wallet...</p>
+          <RefreshCw className="mx-auto mb-3 animate-spin text-blue-400" size={32} />
+          <p className="text-sm text-slate-400">Loading wallet...</p>
         </div>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen w-full overflow-x-hidden bg-[#080f1d] text-white">
+    <main className="flex min-h-screen overflow-x-hidden bg-slate-950 text-white">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       <div
-        className={`fixed inset-y-0 left-0 z-50 h-screen w-[270px] transition-transform duration-300 lg:sticky lg:top-0 lg:translate-x-0 lg:shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[270px] transition-transform lg:sticky lg:top-0 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -365,28 +323,24 @@ export default function WalletPage() {
         />
       </div>
 
-      <section className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-5 md:p-7 lg:p-8">
-        <div className="mx-auto w-full max-w-7xl">
-          {/* HEADER */}
-          <header className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#111c30] p-4 shadow-lg sm:p-5">
+      <section className="min-w-0 flex-1 p-3 sm:p-5 lg:p-7">
+        <div className="mx-auto max-w-6xl">
+
+          {/* Header */}
+          <header className="mb-5 flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
             <button
               type="button"
-              aria-label="Open navigation"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-xl bg-slate-800 p-2.5 text-white hover:bg-slate-700 lg:hidden"
+              className="rounded-lg bg-slate-800 p-2 lg:hidden"
+              aria-label="Open menu"
             >
-              <Menu size={22} />
+              <Menu size={21} />
             </button>
 
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">
-                MaxPay Account
-              </p>
-              <h1 className="mt-1 text-xl font-bold sm:text-3xl">
-                My Wallet
-              </h1>
-              <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-                Welcome back, {user?.name || "User"}
+              <h1 className="text-xl font-bold sm:text-2xl">My Wallet</h1>
+              <p className="mt-1 text-xs text-slate-400">
+                Welcome, {user?.name || "User"}
               </p>
             </div>
 
@@ -394,222 +348,118 @@ export default function WalletPage() {
               type="button"
               onClick={refreshWallet}
               disabled={refreshing}
-              className="flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-slate-800 px-3 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-50"
             >
               <RefreshCw
-                size={17}
+                size={16}
                 className={refreshing ? "animate-spin" : ""}
               />
               <span className="hidden sm:inline">
-                {refreshing ? "Refreshing" : "Refresh"}
+                {refreshing ? "Refreshing..." : "Refresh"}
               </span>
             </button>
           </header>
 
-          {/* ALERTS */}
+          {/* Messages */}
           {error && (
-            <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-              <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+              <AlertCircle size={18} className="shrink-0" />
               <span className="flex-1">{error}</span>
-              <button
-                type="button"
-                onClick={() => setError("")}
-                className="font-bold"
-              >
-                ×
-              </button>
+              <button onClick={() => setError("")}>×</button>
             </div>
           )}
 
           {successMessage && (
-            <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-              <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+              <CheckCircle2 size={18} className="shrink-0" />
               <span className="flex-1">{successMessage}</span>
-              <button
-                type="button"
-                onClick={() => setSuccessMessage("")}
-                className="font-bold"
-              >
-                ×
-              </button>
+              <button onClick={() => setSuccessMessage("")}>×</button>
             </div>
           )}
 
-          {/* BALANCE HERO */}
-          <section className="relative mb-6 overflow-hidden rounded-3xl border border-blue-400/20 bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-800 p-6 shadow-2xl shadow-blue-950/30 sm:p-8">
-            <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-indigo-300/10 blur-3xl" />
+          {/* Wallet Balance */}
+          <section className="mb-5 rounded-2xl bg-gradient-to-r from-blue-700 to-indigo-700 p-5 sm:p-7">
+            <div className="flex items-center gap-2 text-blue-100">
+              <Wallet size={22} />
+              <span className="text-sm font-medium">Available Balance</span>
+            </div>
 
-            <div className="relative flex flex-wrap items-start justify-between gap-5">
+            <h2 className="mt-3 break-all text-4xl font-bold sm:text-5xl">
+              ₹{formatMoney(balance)}
+            </h2>
+
+            <p className="mt-2 text-xs text-blue-100">
+              Your current wallet balance
+            </p>
+          </section>
+
+          {/* Summary */}
+          <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <p className="text-sm text-slate-400">Total Credit</p>
+              <p className="mt-2 text-2xl font-bold text-emerald-400">
+                ₹{formatMoney(totals.totalCredit)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <p className="text-sm text-slate-400">Total Debit</p>
+              <p className="mt-2 text-2xl font-bold text-red-400">
+                ₹{formatMoney(totals.totalDebit)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <p className="text-sm text-slate-400">Total Commission</p>
+              <p className="mt-2 text-2xl font-bold text-emerald-400">
+                ₹{formatMoney(totals.totalCommission)}
+              </p>
+            </div>
+          </section>
+
+          {/* Add Money */}
+          <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
+            <div className="mb-5">
+              <h2 className="text-lg font-bold">Add Money</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                QR scan karke payment karein aur details submit karein.
+              </p>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+
+              {/* QR */}
               <div>
-                <div className="flex items-center gap-2 text-blue-100">
-                  <div className="rounded-xl bg-white/15 p-2">
-                    <Wallet size={22} />
-                  </div>
-                  <span className="text-sm font-semibold">
-                    Available Wallet Balance
-                  </span>
-                </div>
-
-                <h2 className="mt-5 break-all text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">
-                  ₹{formatMoney(balance)}
-                </h2>
-
-                <p className="mt-3 text-sm text-blue-100">
-                  Your current usable wallet balance
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-sm">
-                <ShieldCheck size={28} className="text-emerald-200" />
-                <p className="mt-2 text-xs font-semibold text-blue-50">
-                  Secure Wallet
-                </p>
-              </div>
-            </div>
-
-            <div className="relative mt-7 flex flex-wrap items-center gap-2 text-xs text-blue-100">
-              <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5">
-                MaxPay Wallet
-              </span>
-              <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5">
-                Manual QR Payments
-              </span>
-            </div>
-          </section>
-
-          {/* SUMMARY CARDS */}
-          <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <div className="rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 to-slate-900 p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-slate-400">Total Credit</p>
-                  <h3 className="mt-3 break-all text-2xl font-bold text-emerald-400 sm:text-3xl">
-                    ₹{formatMoney(totals.totalCredit)}
-                  </h3>
-                </div>
-                <div className="rounded-xl bg-emerald-500/15 p-3 text-emerald-400">
-                  <ArrowDownToLine size={23} />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-slate-500">
-                All credits, refunds and commissions
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-red-500/20 bg-gradient-to-br from-red-500/10 to-slate-900 p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-slate-400">Total Debit</p>
-                  <h3 className="mt-3 break-all text-2xl font-bold text-red-400 sm:text-3xl">
-                    ₹{formatMoney(totals.totalDebit)}
-                  </h3>
-                </div>
-                <div className="rounded-xl bg-red-500/15 p-3 text-red-400">
-                  <ArrowUpFromLine size={23} />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-slate-500">
-                Total wallet deductions
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-slate-900 p-5 sm:col-span-2 xl:col-span-1">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-slate-400">Total Commission</p>
-                  <h3 className="mt-3 break-all text-2xl font-bold text-amber-300 sm:text-3xl">
-                    ₹{formatMoney(totals.totalCommission)}
-                  </h3>
-                </div>
-                <div className="rounded-xl bg-amber-500/15 p-3 text-amber-300">
-                  <BadgePercent size={23} />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-slate-500">
-                Commission credited to your wallet
-              </p>
-            </div>
-          </section>
-
-          {/* QUICK REQUEST SUMMARY */}
-          <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-              <p className="text-xs text-slate-400">Total Requests</p>
-              <h3 className="mt-2 text-2xl font-bold">
-                {orders.length}
-              </h3>
-            </div>
-
-            <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.05] p-4">
-              <p className="text-xs text-slate-400">Pending Requests</p>
-              <h3 className="mt-2 text-2xl font-bold text-amber-300">
-                {pendingOrders.length}
-              </h3>
-            </div>
-
-            <div className="col-span-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.05] p-4 sm:col-span-1">
-              <p className="text-xs text-slate-400">Approved Requests</p>
-              <h3 className="mt-2 text-2xl font-bold text-emerald-400">
-                {successfulOrders.length}
-              </h3>
-            </div>
-          </section>
-
-          {/* ADD MONEY */}
-          <section className="mb-8 overflow-hidden rounded-3xl border border-white/10 bg-[#111c30] shadow-xl">
-            <div className="border-b border-white/10 p-5 sm:p-7">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-blue-500/15 p-3 text-blue-400">
-                  <QrCode size={24} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold sm:text-2xl">
-                    Add Money to Wallet
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-                    Pay using the QR code and submit your payment details.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-7 p-5 sm:p-7 lg:grid-cols-2">
-              {/* QR PANEL */}
-              <div>
-                <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-200">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
                   <QrCode size={18} className="text-blue-400" />
-                  Scan & Pay
+                  Payment QR Code
                 </h3>
 
-                <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
+                <div className="rounded-xl border border-slate-700 bg-slate-950 p-4">
                   {qrImageUrl ? (
-                    <div className="rounded-xl bg-white p-3">
+                    <div className="rounded-lg bg-white p-3">
                       <img
                         src={qrImageUrl}
-                        alt="MaxPay Wallet Payment QR Code"
-                        className="mx-auto max-h-[320px] w-full max-w-[300px] object-contain"
+                        alt="Payment QR Code"
+                        className="mx-auto max-h-[280px] w-full max-w-[280px] object-contain"
                       />
                     </div>
                   ) : (
-                    <div className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 text-center">
-                      <QrCode size={42} className="text-slate-600" />
-                      <p className="mt-3 font-semibold text-slate-300">
-                        QR Code Not Available
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Admin has not uploaded a payment QR code.
+                    <div className="flex min-h-[220px] flex-col items-center justify-center text-center">
+                      <QrCode size={40} className="text-slate-600" />
+                      <p className="mt-3 text-sm text-slate-400">
+                        Payment QR available nahi hai.
                       </p>
                     </div>
                   )}
 
                   {paymentSetting?.payeeName && (
-                    <div className="mt-4 text-center">
-                      <p className="font-bold text-white">
+                    <div className="mt-3 text-center">
+                      <p className="font-semibold">
                         {paymentSetting.payeeName}
                       </p>
                       {paymentSetting?.upiId && (
-                        <p className="mt-1 break-all text-sm text-slate-400">
+                        <p className="mt-1 break-all text-xs text-slate-400">
                           UPI ID: {paymentSetting.upiId}
                         </p>
                       )}
@@ -617,86 +467,62 @@ export default function WalletPage() {
                   )}
                 </div>
 
-                <div className="mt-4 flex items-start gap-3 rounded-xl border border-blue-500/20 bg-blue-500/10 p-4">
-                  <ShieldCheck
-                    size={20}
-                    className="mt-0.5 shrink-0 text-blue-400"
-                  />
-                  <p className="text-xs leading-relaxed text-blue-100">
-                    Make payment only to the QR code displayed here. Submit
-                    the correct UTR and payment screenshot for verification.
-                  </p>
-                </div>
+                <p className="mt-3 flex items-start gap-2 text-xs text-slate-400">
+                  <ShieldCheck size={16} className="shrink-0 text-blue-400" />
+                  Payment karne ke baad sahi UTR aur screenshot submit karein.
+                </p>
               </div>
 
-              {/* PAYMENT FORM */}
+              {/* Form */}
               <div>
-                <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-200">
-                  <Upload size={18} className="text-blue-400" />
-                  Submit Payment Details
+                <h3 className="mb-3 text-sm font-semibold">
+                  Payment Details
                 </h3>
 
-                <div className="space-y-5">
+                <div className="space-y-4">
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-slate-300">
+                    <label className="mb-2 block text-sm text-slate-300">
                       Amount (₹)
                     </label>
+
                     <div className="relative">
                       <IndianRupee
-                        size={18}
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                        size={17}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
                       />
                       <input
                         type="number"
                         min="1"
                         max="100000"
                         step="0.01"
-                        value={addAmount}
-                        onChange={(e) => setAddAmount(e.target.value)}
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
                         placeholder="Enter amount"
-                        className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3.5 pl-11 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950 py-3 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
                       />
                     </div>
-                    <p className="mt-2 text-xs text-slate-500">
-                      Minimum ₹1 and maximum ₹1,00,000.
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      Minimum ₹1 · Maximum ₹1,00,000
                     </p>
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-slate-300">
-                      UTR / Transaction Reference
-                      <span className="ml-1 text-slate-500">(Optional)</span>
+                    <label className="mb-2 block text-sm text-slate-300">
+                      UTR / Transaction Reference (Optional)
                     </label>
                     <input
                       type="text"
                       value={paymentReference}
                       onChange={(e) => setPaymentReference(e.target.value)}
                       placeholder="Enter UTR number"
-                      className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-blue-500"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-slate-300">
+                    <label className="mb-2 block text-sm text-slate-300">
                       Payment Screenshot
-                    </label>
-
-                    <label
-                      htmlFor="payment-screenshot"
-                      className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-600 bg-slate-950/70 px-4 py-7 text-center transition hover:border-blue-500 hover:bg-blue-500/5"
-                    >
-                      <ImagePlus size={30} className="text-blue-400" />
-                      <span className="mt-3 text-sm font-semibold text-slate-200">
-                        {screenshot ? "Change Screenshot" : "Upload Screenshot"}
-                      </span>
-                      <span className="mt-1 text-xs text-slate-500">
-                        JPG, PNG or WEBP · Maximum 5MB
-                      </span>
-                      {screenshot && (
-                        <span className="mt-3 max-w-full break-all text-xs text-emerald-400">
-                          {screenshot.name}
-                        </span>
-                      )}
                     </label>
 
                     <input
@@ -706,87 +532,83 @@ export default function WalletPage() {
                       onChange={(e) =>
                         setScreenshot(e.target.files?.[0] || null)
                       }
-                      className="hidden"
+                      className="block w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white"
                     />
+
+                    {screenshot && (
+                      <p className="mt-2 break-all text-xs text-emerald-400">
+                        Selected: {screenshot.name}
+                      </p>
+                    )}
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      JPG, PNG, WEBP · Maximum 5MB
+                    </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={addMoney}
                     disabled={adding || !qrImageUrl}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-blue-950/30 transition hover:from-blue-500 hover:to-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {adding ? (
                       <>
-                        <RefreshCw size={18} className="animate-spin" />
-                        Submitting Request...
+                        <RefreshCw size={17} className="animate-spin" />
+                        Submitting...
                       </>
                     ) : (
                       <>
-                        <Upload size={18} />
+                        <Upload size={17} />
                         Submit Payment Request
                       </>
                     )}
                   </button>
 
-                  <p className="text-center text-xs leading-relaxed text-amber-300/80">
-                    Your wallet will be credited only after the admin
-                    verifies and approves your payment.
+                  <p className="text-center text-xs text-amber-400">
+                    Payment admin approval ke baad wallet mein add hogi.
                   </p>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* PAYMENT REQUESTS */}
-          <section className="mb-8">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-amber-500/10 p-2.5 text-amber-300">
-                  <Clock3 size={21} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold">My Payment Requests</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Track your QR payment approvals
-                  </p>
-                </div>
+          {/* Payment Requests */}
+          <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Payment Requests</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Apni submitted payments ka status dekhein.
+                </p>
               </div>
 
-              <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300">
+              <span className="rounded-full bg-amber-500/10 px-3 py-1.5 text-xs text-amber-400">
                 {pendingOrders.length} Pending
               </span>
             </div>
 
             {orders.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-700 bg-white/[0.03] p-8 text-center">
-                <Clock3 size={32} className="mx-auto text-slate-600" />
-                <p className="mt-3 font-semibold text-slate-300">
-                  No Payment Requests Yet
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Your submitted payment requests will appear here.
-                </p>
-              </div>
+              <p className="rounded-lg bg-slate-950 p-5 text-center text-sm text-slate-500">
+                Abhi koi payment request nahi hai.
+              </p>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-3">
                 {orders.map((order) => (
                   <div
                     key={order._id}
-                    className="rounded-2xl border border-white/10 bg-[#111c30] p-5 transition hover:border-white/20"
+                    className="rounded-lg border border-slate-800 bg-slate-950 p-4"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs text-slate-500">
-                          Payment Amount
-                        </p>
-                        <h3 className="mt-1 text-2xl font-bold">
+                        <p className="text-xs text-slate-500">Amount</p>
+                        <p className="mt-1 text-xl font-bold">
                           ₹{formatMoney(order.amount)}
-                        </h3>
+                        </p>
                       </div>
 
                       <span
-                        className={`rounded-full border px-3 py-1.5 text-xs font-bold ${getStatusStyle(
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusClass(
                           order.status
                         )}`}
                       >
@@ -794,54 +616,52 @@ export default function WalletPage() {
                       </span>
                     </div>
 
-                    <div className="mt-5 space-y-2 border-t border-white/10 pt-4">
-                      <div className="flex flex-wrap justify-between gap-2 text-xs">
+                    <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 text-xs">
+                      <div className="flex flex-wrap justify-between gap-2">
                         <span className="text-slate-500">Order ID</span>
-                        <span className="break-all text-right text-slate-300">
-                          {order.merchantOrderId}
+                        <span className="break-all text-slate-300">
+                          {order.merchantOrderId || order._id}
                         </span>
                       </div>
 
                       {order.paymentReference && (
-                        <div className="flex flex-wrap justify-between gap-2 text-xs">
-                          <span className="text-slate-500">UTR Reference</span>
-                          <span className="break-all text-right text-slate-300">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="text-slate-500">UTR</span>
+                          <span className="break-all text-slate-300">
                             {order.paymentReference}
                           </span>
                         </div>
                       )}
 
-                      <div className="flex flex-wrap justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap justify-between gap-2">
                         <span className="text-slate-500">Submitted</span>
-                        <span className="text-right text-slate-300">
+                        <span className="text-slate-300">
                           {formatDate(order.createdAt)}
                         </span>
                       </div>
-
-                      {order.reviewRemark && (
-                        <div className="mt-3 rounded-xl bg-slate-950/70 p-3">
-                          <p className="text-xs text-slate-500">
-                            Admin Remark
-                          </p>
-                          <p className="mt-1 break-words text-sm text-slate-300">
-                            {order.reviewRemark}
-                          </p>
-                        </div>
-                      )}
                     </div>
 
-                    {order.status === "Success" && (
-                      <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-xs text-emerald-400">
-                        <CheckCircle2 size={17} />
-                        Payment approved. Wallet credited.
+                    {order.reviewRemark && (
+                      <div className="mt-3 rounded-lg bg-slate-900 p-3 text-xs">
+                        <p className="text-slate-500">Admin Remark</p>
+                        <p className="mt-1 text-slate-300">
+                          {order.reviewRemark}
+                        </p>
                       </div>
                     )}
 
+                    {order.status === "Success" && (
+                      <p className="mt-3 flex items-center gap-2 text-xs text-emerald-400">
+                        <CheckCircle2 size={16} />
+                        Payment approved. Wallet credited.
+                      </p>
+                    )}
+
                     {order.status === "Rejected" && (
-                      <div className="mt-4 flex items-center gap-2 rounded-xl bg-red-500/10 p-3 text-xs text-red-400">
-                        <XCircle size={17} />
+                      <p className="mt-3 flex items-center gap-2 text-xs text-red-400">
+                        <XCircle size={16} />
                         Payment request rejected.
-                      </div>
+                      </p>
                     )}
                   </div>
                 ))}
@@ -849,99 +669,76 @@ export default function WalletPage() {
             )}
           </section>
 
-          {/* TRANSACTION HISTORY */}
-          <section className="mb-8">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-blue-500/10 p-2.5 text-blue-400">
-                  <History size={21} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold">
-                    Wallet Transaction History
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    All wallet credits, debits and commissions
-                  </p>
-                </div>
+          {/* Transaction History */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Transaction History</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Wallet ke sabhi transactions.
+                </p>
               </div>
 
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400">
-                {history.length} Transactions
-              </span>
+              <History size={21} className="text-blue-400" />
             </div>
 
             {history.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-700 bg-white/[0.03] p-8 text-center">
-                <History size={32} className="mx-auto text-slate-600" />
-                <p className="mt-3 font-semibold text-slate-300">
-                  No Transactions Found
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Your wallet transaction history will appear here.
-                </p>
-              </div>
+              <p className="rounded-lg bg-slate-950 p-5 text-center text-sm text-slate-500">
+                Abhi koi transaction nahi hai.
+              </p>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111c30]">
-                <div className="divide-y divide-white/[0.07]">
-                  {history.map((item) => {
-                    const style = getTransactionStyle(item.type);
-                    const TransactionIcon = style.icon;
+              <div className="divide-y divide-slate-800">
+                {history.map((item) => {
+                  const style = getTransactionStyle(item.type);
+                  const TransactionIcon = style.icon;
 
-                    return (
-                      <div
-                        key={item._id}
-                        className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-white/[0.03] sm:p-5"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <div
-                            className={`shrink-0 rounded-xl p-3 ${style.background} ${style.color}`}
-                          >
-                            <TransactionIcon size={21} />
-                          </div>
-
-                          <div className="min-w-0">
-                            <h3 className="break-words text-sm font-bold text-white sm:text-base">
-                              {item.type === "Commission"
-                                ? "Wallet Commission"
-                                : `${item.service || "Wallet"} ${item.type}`}
-                            </h3>
-
-                            <p className="mt-1 break-words text-xs text-slate-400">
-                              {item.remark || "Wallet transaction"}
-                            </p>
-
-                            <p className="mt-1 text-xs text-slate-500">
-                              {formatDate(item.createdAt)}
-                            </p>
-                          </div>
+                  return (
+                    <div
+                      key={item._id}
+                      className="flex items-center justify-between gap-3 py-4"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="rounded-lg bg-slate-800 p-2.5">
+                          <TransactionIcon
+                            size={19}
+                            className={style.color}
+                          />
                         </div>
 
-                        <div className="shrink-0 text-right">
-                          <p className={`text-lg font-bold sm:text-xl ${style.color}`}>
-                            {style.sign}₹{formatMoney(item.amount)}
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold">
+                            {item.type === "Commission"
+                              ? "Wallet Commission"
+                              : `${item.service || "Wallet"} ${item.type}`}
                           </p>
 
-                          <span className="mt-1 inline-block rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold text-slate-400">
-                            {item.type}
-                          </span>
+                          <p className="mt-1 break-words text-xs text-slate-400">
+                            {item.remark || "Wallet transaction"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatDate(item.createdAt)}
+                          </p>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <div className="shrink-0 text-right">
+                        <p className={`font-bold ${style.color}`}>
+                          {style.sign}₹{formatMoney(item.amount)}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {item.type}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
 
-          {/* FOOTER */}
-          <footer className="border-t border-white/10 py-6 text-center">
-            <p className="text-xs font-semibold tracking-wide text-slate-500">
-              MAXPAY • USER WALLET
-            </p>
-            <p className="mt-1 text-[11px] text-slate-600">
-              Secure payments · Transparent transactions
-            </p>
+          <footer className="py-6 text-center text-xs text-slate-600">
+            MAXPAY · USER WALLET
           </footer>
         </div>
       </section>
