@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import logo from "../images/logo.png";
@@ -39,6 +39,7 @@ const focus =
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState(null);
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -89,7 +90,9 @@ export default function Navbar() {
 
   const initial = user?.name?.trim() ? user.name.trim().charAt(0).toUpperCase() : "U";
   const visible = LINKS.filter((l) => !l.auth || user);
-
+if (pathname.startsWith("/admin")) {
+  return null;
+}
   return (
     <nav className="sticky top-0 z-50 border-b border-[#14227A]/10 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6">
