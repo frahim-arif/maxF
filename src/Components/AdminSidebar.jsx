@@ -60,6 +60,12 @@ const menuItems = [
     path: "/admin/wallet",
     icon: Wallet,
   },
+
+    {
+    name: "Bank Withdrawal",
+    path: "/admin/withdrawals",
+    icon: Landmark,
+  },
   {
     name: "Payment Settings",
     path: "/admin/payment-settings",
