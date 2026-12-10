@@ -16,6 +16,7 @@ import {
   FileText,
   ChevronRight,
   BadgePercent,
+  ArrowLeftRight,
 } from "lucide-react";
 
 const menuItems = [
