@@ -27,6 +27,7 @@ const menuItems = [
   { name: "Wallet", path: "/wallet", icon: Wallet },
   { name: "Transactions", path: "/transactions", icon: Receipt },
   { name: "My Commission", path: "/my-commission", icon: BadgePercent },
+  { name: "Transfer Wallet Money", path: "/transfer", icon: ArrowLeftRight },
 ];
 
 export default function Sidebar({ isOpen = false, onClose = () => {} }) {
