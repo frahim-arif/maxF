@@ -479,6 +479,7 @@ export default function CommissionPage() {
                   <option value="Recharge">Recharge</option>
                   <option value="BBPS">BBPS</option>
                   <option value="DMT">DMT</option>
+                  <option value="Wallet">Wallet Deposit</option>
                 </select>
               </div>
 
@@ -488,17 +489,22 @@ export default function CommissionPage() {
                 </label>
 
                 <select
-                  value={form.operator}
-                  disabled={editing}
-                  onChange={(e) => updateForm("operator", e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="All">All Operators</option>
-                  <option value="Jio">Jio</option>
-                  <option value="Airtel">Airtel</option>
-                  <option value="Vi">Vi</option>
-                  <option value="BSNL">BSNL</option>
-                </select>
+  value={form.operator}
+  disabled={editing || form.service === "Wallet"}
+  onChange={(e) => updateForm("operator", e.target.value)}
+  className={inputClass}
+>
+  <option value="All">All Operators</option>
+
+  {form.service !== "Wallet" && (
+    <>
+      <option value="Jio">Jio</option>
+      <option value="Airtel">Airtel</option>
+      <option value="Vi">Vi</option>
+      <option value="BSNL">BSNL</option>
+    </>
+  )}
+</select>
               </div>
 
               <div>
@@ -659,6 +665,7 @@ export default function CommissionPage() {
               <option value="Recharge">Recharge</option>
               <option value="BBPS">BBPS</option>
               <option value="DMT">DMT</option>
+              <option value="Wallet">Wallet Deposit</option>
             </select>
           </div>
 
