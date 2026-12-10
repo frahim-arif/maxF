@@ -12,7 +12,6 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  IndianRupee,
   TrendingUp,
   Clock,
   Crown,
@@ -22,9 +21,7 @@ import {
   Calculator,
 } from "lucide-react";
 
-const API =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://maxpayb.onrender.com/api";
+const API = "https://maxpayb.onrender.com/api";
 
 const initialForm = {
   service: "Recharge",
@@ -44,6 +41,7 @@ const money = (value) =>
 
 const getError = (error) =>
   error?.response?.data?.message ||
+  error?.response?.data?.error ||
   error?.message ||
   "Something went wrong. Please try again.";
 
@@ -97,14 +95,20 @@ export default function CommissionPage() {
     [logout]
   );
 
+  // LOAD COMMISSION RULES
   const loadCommissions = useCallback(async () => {
     const response = await axios.get(`${API}/commission/all`, {
       headers,
     });
 
-    setCommissions(response.data.commissions || []);
+    const records = response.data.commissions || [];
+
+    setCommissions(records);
+
+    return records;
   }, [headers]);
 
+  // LOAD OWNER EARNINGS
   const loadEarnings = useCallback(async () => {
     setEarningLoading(true);
     setEarningError("");
@@ -117,8 +121,8 @@ export default function CommissionPage() {
         ]);
 
       const summaryData = summaryResponse.data;
-      setSummary(summaryData.summary || summaryData || {});
 
+      setSummary(summaryData.summary || summaryData || {});
       setEarnings(historyResponse.data.earnings || []);
     } catch (err) {
       if ([401, 403].includes(err?.response?.status)) {
@@ -131,13 +135,16 @@ export default function CommissionPage() {
     }
   }, [headers, logout]);
 
+  // LOAD ALL DATA
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      await loadCommissions();
-      await loadEarnings();
+      await Promise.all([
+        loadCommissions(),
+        loadEarnings(),
+      ]);
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -145,6 +152,7 @@ export default function CommissionPage() {
     }
   }, [loadCommissions, loadEarnings, handleApiError]);
 
+  // ADMIN TOKEN
   useEffect(() => {
     const savedToken = localStorage.getItem("adminToken");
 
@@ -162,10 +170,27 @@ export default function CommissionPage() {
     }
   }, [token, loadAll]);
 
+  // UPDATE FORM
   const updateForm = (key, value) => {
-    setForm((old) => ({ ...old, [key]: value }));
+    setForm((old) => ({
+      ...old,
+      [key]: value,
+    }));
   };
 
+  // IMPORTANT: WALLET MUST ALWAYS USE OPERATOR ALL
+  const handleServiceChange = (value) => {
+    setForm((old) => ({
+      ...old,
+      service: value,
+      operator: value === "Wallet" ? "All" : old.operator,
+    }));
+
+    setMessage("");
+    setError("");
+  };
+
+  // RESET FORM
   const resetForm = () => {
     setForm(initialForm);
     setEditing(false);
@@ -173,10 +198,11 @@ export default function CommissionPage() {
     setError("");
   };
 
+  // EDIT COMMISSION
   const handleEdit = (item) => {
     setForm({
       service: item.service,
-      operator: item.operator,
+      operator: item.service === "Wallet" ? "All" : item.operator,
       commissionType: item.commissionType,
       providerCommission: String(item.providerCommission ?? 0),
       retailerCommission: String(item.retailerCommission ?? 0),
@@ -188,21 +214,39 @@ export default function CommissionPage() {
     setMessage("");
     setError("");
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
+  // SAVE AND VERIFY COMMISSION
   const handleSave = async (e) => {
     e.preventDefault();
+
+    if (!token) {
+      setError("Admin session not found. Please login again.");
+      return;
+    }
 
     setSaving(true);
     setMessage("");
     setError("");
 
-    const provider = Number(form.providerCommission);
-    const retailer = Number(form.retailerCommission);
-    const owner = Number(form.ownerCommission);
+    const payload = {
+      ...form,
+      service: form.service,
+      operator: form.service === "Wallet" ? "All" : form.operator,
+      providerCommission: Number(form.providerCommission),
+      retailerCommission: Number(form.retailerCommission),
+      ownerCommission: Number(form.ownerCommission),
+    };
 
-    const values = [provider, retailer, owner];
+    const values = [
+      payload.providerCommission,
+      payload.retailerCommission,
+      payload.ownerCommission,
+    ];
 
     if (
       values.some(
@@ -215,7 +259,7 @@ export default function CommissionPage() {
     }
 
     if (
-      form.commissionType === "Percent" &&
+      payload.commissionType === "Percent" &&
       values.some((value) => value > 100)
     ) {
       setError("Percentage cannot be greater than 100.");
@@ -223,7 +267,10 @@ export default function CommissionPage() {
       return;
     }
 
-    if (retailer + owner > provider) {
+    if (
+      payload.retailerCommission + payload.ownerCommission >
+      payload.providerCommission
+    ) {
       setError(
         "Retailer + Owner commission cannot exceed Provider commission."
       );
@@ -232,26 +279,48 @@ export default function CommissionPage() {
     }
 
     try {
-      const response = await axios.post(
+      // SAVE RULE
+      const saveResponse = await axios.post(
         `${API}/commission/create`,
-        {
-          ...form,
-          providerCommission: provider,
-          retailerCommission: retailer,
-          ownerCommission: owner,
-        },
+        payload,
         { headers }
       );
 
+      if (!saveResponse.data?.success) {
+        throw new Error(
+          saveResponse.data?.message || "Commission save failed."
+        );
+      }
+
+      // VERIFY RULE FROM LIVE BACKEND
+      const verifyResponse = await axios.get(
+        `${API}/commission/all`,
+        { headers }
+      );
+
+      const records = verifyResponse.data.commissions || [];
+
+      const savedRule = records.find(
+        (item) =>
+          item.service === payload.service &&
+          item.operator === payload.operator
+      );
+
+      if (!savedRule) {
+        throw new Error(
+          "Commission save response received, but the rule was not found in the live commission list."
+        );
+      }
+
+      // UPDATE TABLE
+      setCommissions(records);
+
       setMessage(
-        response.data.message ||
-          "Commission settings saved successfully."
+        `${payload.service === "Wallet" ? "Wallet Deposit" : payload.service} commission saved and verified successfully. Retailer commission: ${savedRule.retailerCommission}${savedRule.commissionType === "Percent" ? "%" : " ₹"}.`
       );
 
       setForm(initialForm);
       setEditing(false);
-
-      await loadCommissions();
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -259,6 +328,7 @@ export default function CommissionPage() {
     }
   };
 
+  // COMMISSION CALCULATOR
   const calculate = (amountValue) => {
     const amount = Math.max(0, Number(amountValue) || 0);
 
@@ -271,7 +341,8 @@ export default function CommissionPage() {
         provider: (amount * provider) / 100,
         retailer: (amount * retailer) / 100,
         owner: (amount * owner) / 100,
-        remaining: (amount * (provider - retailer - owner)) / 100,
+        remaining:
+          (amount * (provider - retailer - owner)) / 100,
       };
     }
 
@@ -285,14 +356,18 @@ export default function CommissionPage() {
 
   const preview = calculate(previewAmount);
 
+  // REFRESH
   const refresh = async () => {
     setRefreshing(true);
     setMessage("");
     setError("");
 
     try {
-      await loadCommissions();
-      await loadEarnings();
+      await Promise.all([
+        loadCommissions(),
+        loadEarnings(),
+      ]);
+
       setMessage("Data refreshed successfully.");
     } catch (err) {
       handleApiError(err);
@@ -301,6 +376,7 @@ export default function CommissionPage() {
     }
   };
 
+  // FILTER
   const filteredCommissions = commissions.filter(
     (item) =>
       filterService === "All" ||
@@ -323,10 +399,20 @@ export default function CommissionPage() {
     return "bg-gray-100 text-gray-700";
   };
 
-  const StatCard = ({ title, value, icon: Icon, color, prefix = "₹" }) => (
+  // STAT CARD
+  const StatCard = ({
+    title,
+    value,
+    icon: Icon,
+    color,
+    prefix = "₹",
+  }) => (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-gray-500">{title}</p>
+        <p className="text-sm font-medium text-gray-500">
+          {title}
+        </p>
+
         <div className={`rounded-xl p-3 ${color}`}>
           <Icon size={21} />
         </div>
@@ -338,13 +424,24 @@ export default function CommissionPage() {
     </div>
   );
 
-  const CommissionBox = ({ title, value, description }) => (
+  // CALCULATOR CARD
+  const CommissionBox = ({
+    title,
+    value,
+    description,
+  }) => (
     <div className="rounded-xl border border-gray-200 bg-white p-4">
-      <p className="text-xs font-medium text-gray-500">{title}</p>
+      <p className="text-xs font-medium text-gray-500">
+        {title}
+      </p>
+
       <p className="mt-2 text-xl font-bold text-gray-900">
         ₹{money(value)}
       </p>
-      <p className="mt-1 text-xs text-gray-500">{description}</p>
+
+      <p className="mt-1 text-xs text-gray-500">
+        {description}
+      </p>
     </div>
   );
 
@@ -356,7 +453,10 @@ export default function CommissionPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex items-center gap-2">
-              <BadgePercent className="text-blue-600" size={28} />
+              <BadgePercent
+                className="text-blue-600"
+                size={28}
+              />
 
               <h1 className="text-2xl font-bold text-gray-900">
                 Commission Management
@@ -364,7 +464,7 @@ export default function CommissionPage() {
             </div>
 
             <p className="mt-1 text-sm text-gray-500">
-              Manage provider, retailer and owner commissions for Maxpay.
+              Manage provider, retailer and owner commissions for MaxPay.
             </p>
           </div>
 
@@ -377,29 +477,32 @@ export default function CommissionPage() {
               size={17}
               className={refreshing ? "animate-spin" : ""}
             />
+
             {refreshing ? "Refreshing..." : "Refresh Data"}
           </button>
         </div>
 
-        {/* ALERTS */}
+        {/* SUCCESS MESSAGE */}
         {message && (
           <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
             <CheckCircle2 size={19} />
-            {message}
+            <span>{message}</span>
           </div>
         )}
 
+        {/* ERROR MESSAGE */}
         {error && (
           <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <AlertCircle size={19} />
-            {error}
+            <span>{error}</span>
           </div>
         )}
 
         {/* OWNER SUMMARY */}
-        <div>
+        <section>
           <div className="mb-3 flex items-center gap-2">
             <Crown size={20} className="text-purple-600" />
+
             <h2 className="font-bold text-gray-900">
               Owner Earning Overview
             </h2>
@@ -435,18 +538,20 @@ export default function CommissionPage() {
               prefix=""
             />
           </div>
-        </div>
+        </section>
 
         {/* COMMISSION FORM */}
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-gray-900">
-                {editing ? "Edit Commission Rule" : "Add Commission Rule"}
+                {editing
+                  ? "Edit Commission Rule"
+                  : "Add Commission Rule"}
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
-                Configure how provider commission is distributed.
+                Configure provider, retailer and owner commission.
               </p>
             </div>
 
@@ -465,6 +570,7 @@ export default function CommissionPage() {
           <form onSubmit={handleSave} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 
+              {/* SERVICE */}
               <div>
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Service
@@ -473,7 +579,9 @@ export default function CommissionPage() {
                 <select
                   value={form.service}
                   disabled={editing}
-                  onChange={(e) => updateForm("service", e.target.value)}
+                  onChange={(e) =>
+                    handleServiceChange(e.target.value)
+                  }
                   className={inputClass}
                 >
                   <option value="Recharge">Recharge</option>
@@ -483,30 +591,40 @@ export default function CommissionPage() {
                 </select>
               </div>
 
+              {/* OPERATOR */}
               <div>
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Operator
                 </label>
 
                 <select
-  value={form.operator}
-  disabled={editing || form.service === "Wallet"}
-  onChange={(e) => updateForm("operator", e.target.value)}
-  className={inputClass}
->
-  <option value="All">All Operators</option>
+                  value={form.service === "Wallet" ? "All" : form.operator}
+                  disabled={editing || form.service === "Wallet"}
+                  onChange={(e) =>
+                    updateForm("operator", e.target.value)
+                  }
+                  className={inputClass}
+                >
+                  <option value="All">All Operators</option>
 
-  {form.service !== "Wallet" && (
-    <>
-      <option value="Jio">Jio</option>
-      <option value="Airtel">Airtel</option>
-      <option value="Vi">Vi</option>
-      <option value="BSNL">BSNL</option>
-    </>
-  )}
-</select>
+                  {form.service !== "Wallet" && (
+                    <>
+                      <option value="Jio">Jio</option>
+                      <option value="Airtel">Airtel</option>
+                      <option value="Vi">Vi</option>
+                      <option value="BSNL">BSNL</option>
+                    </>
+                  )}
+                </select>
+
+                {form.service === "Wallet" && (
+                  <p className="mt-1 text-xs text-green-700">
+                    Wallet Deposit automatically uses All Operators.
+                  </p>
+                )}
               </div>
 
+              {/* COMMISSION TYPE */}
               <div>
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Commission Type
@@ -524,6 +642,7 @@ export default function CommissionPage() {
                 </select>
               </div>
 
+              {/* COMMISSION VALUES */}
               {[
                 ["providerCommission", "Provider Commission"],
                 ["retailerCommission", "Retailer Commission"],
@@ -531,22 +650,31 @@ export default function CommissionPage() {
               ].map(([key, label]) => (
                 <div key={key}>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    {label} ({form.commissionType === "Percent" ? "%" : "₹"})
+                    {label} (
+                    {form.commissionType === "Percent" ? "%" : "₹"}
+                    )
                   </label>
 
                   <input
                     type="number"
                     min="0"
-                    max={form.commissionType === "Percent" ? "100" : undefined}
+                    max={
+                      form.commissionType === "Percent"
+                        ? "100"
+                        : undefined
+                    }
                     step="0.01"
                     required
                     value={form[key]}
-                    onChange={(e) => updateForm(key, e.target.value)}
+                    onChange={(e) =>
+                      updateForm(key, e.target.value)
+                    }
                     className={inputClass}
                   />
                 </div>
               ))}
 
+              {/* STATUS */}
               <div>
                 <label className="mb-2 block text-sm font-semibold text-gray-700">
                   Rule Status
@@ -554,7 +682,9 @@ export default function CommissionPage() {
 
                 <select
                   value={form.status}
-                  onChange={(e) => updateForm("status", e.target.value)}
+                  onChange={(e) =>
+                    updateForm("status", e.target.value)
+                  }
                   className={inputClass}
                 >
                   <option value="Active">Active</option>
@@ -563,10 +693,41 @@ export default function CommissionPage() {
               </div>
             </div>
 
+            {/* WALLET INFORMATION */}
+            {form.service === "Wallet" && (
+              <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                <div className="flex items-start gap-3">
+                  <Wallet
+                    size={22}
+                    className="mt-1 text-green-700"
+                  />
+
+                  <div>
+                    <h3 className="font-bold text-green-800">
+                      Wallet Deposit Commission
+                    </h3>
+
+                    <p className="mt-1 text-sm text-green-700">
+                      This rule is applied when an admin approves a
+                      Manual QR wallet deposit. Retailer commission
+                      is credited to the user's wallet after approval.
+                    </p>
+
+                    <p className="mt-2 text-xs font-semibold text-green-800">
+                      Backend service value: Wallet | Operator: All
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* CALCULATOR */}
             <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
               <div className="mb-4 flex items-center gap-2">
-                <Calculator className="text-blue-600" size={21} />
+                <Calculator
+                  className="text-blue-600"
+                  size={21}
+                />
 
                 <div>
                   <h3 className="font-bold text-gray-900">
@@ -574,7 +735,7 @@ export default function CommissionPage() {
                   </h3>
 
                   <p className="text-xs text-gray-500">
-                    Preview based on the current form values.
+                    Preview based on current form values.
                   </p>
                 </div>
               </div>
@@ -589,7 +750,9 @@ export default function CommissionPage() {
                   min="0"
                   step="0.01"
                   value={previewAmount}
-                  onChange={(e) => setPreviewAmount(e.target.value)}
+                  onChange={(e) =>
+                    setPreviewAmount(e.target.value)
+                  }
                   className={inputClass}
                 />
               </div>
@@ -610,24 +773,28 @@ export default function CommissionPage() {
                 <CommissionBox
                   title="Owner Commission"
                   value={preview.owner}
-                  description="Owner earning record"
+                  description="Owner earning allocation"
                 />
 
                 <CommissionBox
                   title="Unallocated Commission"
                   value={preview.remaining}
-                  description="Remaining from provider pool"
+                  description="Remaining provider pool"
                 />
               </div>
             </div>
 
+            {/* SAVE BUTTON */}
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || !token}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
             >
               {saving ? (
-                <RefreshCw size={18} className="animate-spin" />
+                <RefreshCw
+                  size={18}
+                  className="animate-spin"
+                />
               ) : editing ? (
                 <Save size={18} />
               ) : (
@@ -635,7 +802,7 @@ export default function CommissionPage() {
               )}
 
               {saving
-                ? "Saving..."
+                ? "Saving and Verifying..."
                 : editing
                 ? "Update Commission Rule"
                 : "Save Commission Rule"}
@@ -658,7 +825,9 @@ export default function CommissionPage() {
 
             <select
               value={filterService}
-              onChange={(e) => setFilterService(e.target.value)}
+              onChange={(e) =>
+                setFilterService(e.target.value)
+              }
               className="rounded-xl border border-gray-300 bg-white p-2.5 text-sm"
             >
               <option value="All">All Services</option>
@@ -695,27 +864,43 @@ export default function CommissionPage() {
 
                 <tbody className="divide-y divide-gray-100">
                   {filteredCommissions.map((item) => (
-                    <tr key={item._id} className="hover:bg-gray-50">
+                    <tr
+                      key={item._id}
+                      className="hover:bg-gray-50"
+                    >
                       <td className="p-4 font-semibold text-gray-900">
-                        {item.service}
-                      </td>
-
-                      <td className="p-4">{item.operator}</td>
-                      <td className="p-4">{item.commissionType}</td>
-
-                      <td className="p-4 font-semibold">
-                        {item.providerCommission}
-                        {item.commissionType === "Percent" ? "%" : " ₹"}
+                        {item.service === "Wallet"
+                          ? "Wallet Deposit"
+                          : item.service}
                       </td>
 
                       <td className="p-4">
+                        {item.operator}
+                      </td>
+
+                      <td className="p-4">
+                        {item.commissionType}
+                      </td>
+
+                      <td className="p-4 font-semibold">
+                        {item.providerCommission}
+                        {item.commissionType === "Percent"
+                          ? "%"
+                          : " ₹"}
+                      </td>
+
+                      <td className="p-4 font-semibold text-green-700">
                         {item.retailerCommission}
-                        {item.commissionType === "Percent" ? "%" : " ₹"}
+                        {item.commissionType === "Percent"
+                          ? "%"
+                          : " ₹"}
                       </td>
 
                       <td className="p-4">
                         {item.ownerCommission}
-                        {item.commissionType === "Percent" ? "%" : " ₹"}
+                        {item.commissionType === "Percent"
+                          ? "%"
+                          : " ₹"}
                       </td>
 
                       <td className="p-4">
@@ -728,6 +913,7 @@ export default function CommissionPage() {
 
                       <td className="p-4">
                         <button
+                          type="button"
                           onClick={() => handleEdit(item)}
                           className="flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50"
                         >
@@ -747,7 +933,10 @@ export default function CommissionPage() {
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b p-5">
             <div className="flex items-center gap-2">
-              <Crown className="text-purple-600" size={21} />
+              <Crown
+                className="text-purple-600"
+                size={21}
+              />
 
               <h2 className="text-lg font-bold text-gray-900">
                 Owner Earning History
@@ -761,7 +950,8 @@ export default function CommissionPage() {
 
           {earningError && (
             <div className="m-4 rounded-xl bg-yellow-50 p-3 text-sm text-yellow-800">
-              Owner earning data could not be fully loaded: {earningError}
+              Owner earning data could not be fully loaded:{" "}
+              {earningError}
             </div>
           )}
 
@@ -772,8 +962,10 @@ export default function CommissionPage() {
           ) : earnings.length === 0 ? (
             <div className="p-10 text-center text-gray-500">
               No owner earning records found yet.
+
               <p className="mt-2 text-xs">
-                Records will appear when backend transaction processing creates OwnerEarning entries.
+                Records will appear when backend transaction
+                processing creates OwnerEarning entries.
               </p>
             </div>
           ) : (
@@ -792,10 +984,15 @@ export default function CommissionPage() {
 
                 <tbody className="divide-y divide-gray-100">
                   {earnings.map((item) => (
-                    <tr key={item._id} className="hover:bg-gray-50">
+                    <tr
+                      key={item._id}
+                      className="hover:bg-gray-50"
+                    >
                       <td className="whitespace-nowrap p-4">
                         {item.createdAt
-                          ? new Date(item.createdAt).toLocaleDateString("en-IN")
+                          ? new Date(
+                              item.createdAt
+                            ).toLocaleDateString("en-IN")
                           : "-"}
                       </td>
 
@@ -842,10 +1039,10 @@ export default function CommissionPage() {
           )}
         </section>
 
-        {/* COMMISSION FLOW INFORMATION */}
+        {/* COMMISSION INFORMATION */}
         <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
           <h3 className="font-bold text-gray-900">
-            How Maxpay Commission Works
+            How MaxPay Commission Works
           </h3>
 
           <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
@@ -853,6 +1050,7 @@ export default function CommissionPage() {
               <p className="font-bold text-blue-700">
                 1. Provider Commission
               </p>
+
               <p className="mt-1 text-gray-600">
                 Total commission pool configured for a transaction.
               </p>
@@ -862,8 +1060,10 @@ export default function CommissionPage() {
               <p className="font-bold text-green-700">
                 2. Retailer Commission
               </p>
+
               <p className="mt-1 text-gray-600">
-                Credited to retailer wallet by the integrated recharge backend.
+                For wallet deposits, retailer commission is
+                credited to the user's wallet after admin approval.
               </p>
             </div>
 
@@ -871,16 +1071,19 @@ export default function CommissionPage() {
               <p className="font-bold text-purple-700">
                 3. Owner Commission
               </p>
+
               <p className="mt-1 text-gray-600">
-                Recorded as Pending Owner Earning until a separate payout process is implemented.
+                Owner commission is an allocation in the rule.
+                Separate earning records require backend integration.
               </p>
             </div>
           </div>
 
           <p className="mt-4 text-xs text-gray-600">
-            Note: Recharge commission integration is handled by the backend.
-            BBPS and DMT require their own transaction integration before
-            commission can be credited for those services. The calculator is
+            Wallet Deposit commission is processed by the manual
+            payment approval controller. Recharge commission is
+            handled by the recharge backend. BBPS and DMT require
+            their own transaction integration. The calculator is
             only a preview and does not move money.
           </p>
         </section>
