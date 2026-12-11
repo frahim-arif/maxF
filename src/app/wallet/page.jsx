@@ -107,10 +107,9 @@ export default function WalletPage() {
       }),
 
       // Retailer commission API
-      // Optional: wallet loading should continue if this API fails
-      fetch(`${API}/commission/retailer-rules`, {
-        headers,
-      }).catch(() => null),
+     fetch(`${API}/commission/all`, {
+  headers,
+}).catch(() => null),
     ]);
 
     const [
@@ -188,22 +187,36 @@ export default function WalletPage() {
       ),
     });
 
-    // ACTIVE RETAILER COMMISSION RULES
-    if (
-      retailerRulesRes?.ok &&
-      retailerRulesData?.success
-    ) {
-      setRetailerRules(
-        retailerRulesData.commissions || []
-      );
-    } else {
-      setRetailerRules([]);
+   // ACTIVE RETAILER COMMISSION RULES
+if (
+  retailerRulesRes?.ok &&
+  retailerRulesData?.success
+) {
+  const activeRetailerRules = (
+    retailerRulesData.commissions || []
+  )
+    .filter(
+      (rule) =>
+        rule.status === "Active" &&
+        Number(rule.retailerCommission) > 0
+    )
+    .map((rule) => ({
+      _id: rule._id,
+      service: rule.service,
+      operator: rule.operator,
+      commissionType: rule.commissionType,
+      retailerCommission: rule.retailerCommission,
+    }));
 
-      console.error(
-        "Retailer Commission Rules Error:",
-        retailerRulesData?.message || "API unavailable"
-      );
-    }
+  setRetailerRules(activeRetailerRules);
+} else {
+  setRetailerRules([]);
+
+  console.error(
+    "Commission API Error:",
+    retailerRulesData?.message || "API unavailable"
+  );
+}
   }, []);
 
   // INITIAL LOAD
