@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -13,43 +14,60 @@ import {
   Mail,
   Lock,
   Save,
-  RefreshCw,
   CheckCircle2,
   Eye,
   EyeOff,
   Info,
   Server,
   LogOut,
+  Loader2,
 } from "lucide-react";
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://maxpayb.onrender.com/api";
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://maxpayb.onrender.com/api";
+
+const defaultNotifications = {
+  recharge: true,
+  transactions: true,
+  newUsers: true,
+  system: true,
+  email: true,
+};
 
 export default function AdminSettingsPage() {
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState("general");
+
   const [admin, setAdmin] = useState({
     name: "Administrator",
     email: "",
     role: "admin",
   });
 
-  const [saved, setSaved] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-
-  const [notifications, setNotifications] = useState({
-    recharge: true,
-    transactions: true,
-    newUsers: true,
-    system: true,
-    email: true,
+  const [profile, setProfile] = useState({
+    name: "",
+    email: "",
   });
 
   const [password, setPassword] = useState({
     current: "",
     newPassword: "",
     confirm: "",
+  });
+
+  const [notifications, setNotifications] = useState(
+    defaultNotifications
+  );
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [message, setMessage] = useState({
+    type: "",
+    text: "",
   });
 
   useEffect(() => {
@@ -69,33 +87,196 @@ export default function AdminSettingsPage() {
         return;
       }
 
-      setAdmin({
+      const adminInfo = {
         name: parsed.name || "Administrator",
         email: parsed.email || "",
         role: parsed.role || "admin",
+      };
+
+      setAdmin(adminInfo);
+
+      setProfile({
+        name: adminInfo.name,
+        email: adminInfo.email,
       });
     } catch {
       router.replace("/admin/login");
       return;
     }
 
-    // Load saved notification preferences
     try {
-      const savedNotifications = localStorage.getItem(
+      const stored = localStorage.getItem(
         "maxpayAdminNotifications"
       );
 
-      if (savedNotifications) {
-        setNotifications((previous) => ({
-          ...previous,
-          ...JSON.parse(savedNotifications),
-        }));
+      if (stored) {
+        setNotifications({
+          ...defaultNotifications,
+          ...JSON.parse(stored),
+        });
       }
     } catch (error) {
-      console.error("Settings load error:", error);
+      console.error("Notification load error:", error);
     }
-  }, []);
+  }, [router]);
 
+  const getToken = () => {
+    const token = localStorage.getItem("adminToken");
+
+    if (!token) {
+      router.replace("/admin/login");
+      throw new Error("Admin session expired. Please login again.");
+    }
+
+    return token;
+  };
+
+  const apiRequest = async (url, options = {}) => {
+    const token = getToken();
+
+    const response = await fetch(`${API_URL}${url}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Request failed.");
+    }
+
+    return data;
+  };
+
+  // UPDATE ADMIN PROFILE
+  const handleProfileSubmit = async (e) => {
+    e.preventDefault();
+    setMessage({ type: "", text: "" });
+
+    const name = profile.name.trim();
+    const email = profile.email.trim().toLowerCase();
+
+    if (!name || !email) {
+      setMessage({
+        type: "error",
+        text: "Name aur email dono required hain.",
+      });
+      return;
+    }
+
+    try {
+      setProfileLoading(true);
+
+      const data = await apiRequest("/admin/profile", {
+        method: "PUT",
+        body: JSON.stringify({ name, email }),
+      });
+
+      const updatedAdmin = {
+        ...admin,
+        name: data.admin.name,
+        email: data.admin.email,
+        role: data.admin.role,
+      };
+
+      setAdmin(updatedAdmin);
+
+      setProfile({
+        name: updatedAdmin.name,
+        email: updatedAdmin.email,
+      });
+
+      localStorage.setItem(
+        "admin",
+        JSON.stringify({
+          ...JSON.parse(localStorage.getItem("admin") || "{}"),
+          ...updatedAdmin,
+        })
+      );
+
+      setMessage({
+        type: "success",
+        text: data.message || "Admin profile updated successfully.",
+      });
+    } catch (error) {
+      setMessage({
+        type: "error",
+        text: error.message,
+      });
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  // CHANGE ADMIN PASSWORD
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setMessage({ type: "", text: "" });
+
+    if (
+      !password.current ||
+      !password.newPassword ||
+      !password.confirm
+    ) {
+      setMessage({
+        type: "error",
+        text: "Please fill all password fields.",
+      });
+      return;
+    }
+
+    if (password.newPassword.length < 8) {
+      setMessage({
+        type: "error",
+        text: "New password minimum 8 characters ka hona chahiye.",
+      });
+      return;
+    }
+
+    if (password.newPassword !== password.confirm) {
+      setMessage({
+        type: "error",
+        text: "New password aur confirm password match nahi karte.",
+      });
+      return;
+    }
+
+    try {
+      setPasswordLoading(true);
+
+      const data = await apiRequest("/admin/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword: password.current,
+          newPassword: password.newPassword,
+        }),
+      });
+
+      setPassword({
+        current: "",
+        newPassword: "",
+        confirm: "",
+      });
+
+      setMessage({
+        type: "success",
+        text: data.message || "Password changed successfully.",
+      });
+    } catch (error) {
+      setMessage({
+        type: "error",
+        text: error.message,
+      });
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
+  // SAVE NOTIFICATION SETTINGS
   const saveNotifications = () => {
     try {
       localStorage.setItem(
@@ -104,33 +285,27 @@ export default function AdminSettingsPage() {
       );
 
       setSaved(true);
+      setMessage({
+        type: "success",
+        text: "Notification preferences saved.",
+      });
+
       setTimeout(() => setSaved(false), 2500);
     } catch {
-      alert("Settings save nahi ho sake.");
+      setMessage({
+        type: "error",
+        text: "Settings save nahi ho sake.",
+      });
     }
   };
 
-  const handlePasswordSubmit = (e) => {
-    e.preventDefault();
+  const updateNotification = (key, value) => {
+    setNotifications((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
 
-    if (!password.current || !password.newPassword || !password.confirm) {
-      alert("Please fill all password fields.");
-      return;
-    }
-
-    if (password.newPassword.length < 8) {
-      alert("New password kam se kam 8 characters ka hona chahiye.");
-      return;
-    }
-
-    if (password.newPassword !== password.confirm) {
-      alert("New password aur confirm password match nahi karte.");
-      return;
-    }
-
-    alert(
-      "Password change API abhi connected nahi hai. Backend password endpoint connect karne ke baad ye feature activate hoga."
-    );
+    setSaved(false);
   };
 
   const logout = () => {
@@ -145,6 +320,39 @@ export default function AdminSettingsPage() {
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "security", label: "Security", icon: ShieldCheck },
     { id: "system", label: "System Info", icon: Server },
+  ];
+
+  const notificationItems = [
+    {
+      key: "recharge",
+      title: "Recharge Notifications",
+      desc: "Recharge success, pending and failed alerts.",
+      icon: Smartphone,
+    },
+    {
+      key: "transactions",
+      title: "Transaction Notifications",
+      desc: "Important transaction activity alerts.",
+      icon: Bell,
+    },
+    {
+      key: "newUsers",
+      title: "New User Notifications",
+      desc: "Alerts when a new customer registers.",
+      icon: User,
+    },
+    {
+      key: "system",
+      title: "System Notifications",
+      desc: "Important platform and system alerts.",
+      icon: Settings,
+    },
+    {
+      key: "email",
+      title: "Email Notifications",
+      desc: "Email notification preference.",
+      icon: Mail,
+    },
   ];
 
   const Toggle = ({ checked, onChange }) => (
@@ -164,13 +372,47 @@ export default function AdminSettingsPage() {
     </button>
   );
 
-  const updateNotification = (key, value) => {
-    setNotifications((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-    setSaved(false);
-  };
+  const PasswordField = ({ field, label }) => (
+    <div>
+      <label className="text-sm font-semibold text-gray-700">
+        {label}
+      </label>
+
+      <div className="relative mt-2">
+        <Lock
+          size={18}
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+        />
+
+        <input
+          type={showPassword ? "text" : "password"}
+          value={password[field]}
+          onChange={(e) =>
+            setPassword((previous) => ({
+              ...previous,
+              [field]: e.target.value,
+            }))
+          }
+          className="w-full border border-gray-200 rounded-xl pl-11 pr-12 py-3 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 text-gray-800"
+          placeholder={`Enter ${label.toLowerCase()}`}
+          autoComplete="new-password"
+          required
+        />
+
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
+        >
+          {showPassword ? (
+            <EyeOff size={18} />
+          ) : (
+            <Eye size={18} />
+          )}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <main className="min-h-screen bg-[#f5f7fb] p-5 lg:p-9">
@@ -202,6 +444,19 @@ export default function AdminSettingsPage() {
           </button>
         </div>
 
+        {/* MESSAGE */}
+        {message.text && (
+          <div
+            className={`mb-6 p-4 rounded-xl text-sm font-medium ${
+              message.type === "success"
+                ? "bg-green-50 border border-green-200 text-green-700"
+                : "bg-red-50 border border-red-200 text-red-700"
+            }`}
+          >
+            {message.text}
+          </div>
+        )}
+
         {/* SETTINGS LAYOUT */}
         <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
 
@@ -219,7 +474,10 @@ export default function AdminSettingsPage() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setMessage({ type: "", text: "" });
+                    }}
                     className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-semibold transition ${
                       active
                         ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
@@ -237,7 +495,7 @@ export default function AdminSettingsPage() {
           {/* RIGHT CONTENT */}
           <section className="min-w-0">
 
-            {/* GENERAL SETTINGS */}
+            {/* GENERAL */}
             {activeTab === "general" && (
               <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <div className="p-6 border-b border-gray-100">
@@ -287,9 +545,7 @@ export default function AdminSettingsPage() {
                   <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex gap-3">
                     <Info className="text-blue-600 shrink-0" size={20} />
                     <p className="text-sm text-blue-800">
-                      Basic platform details are currently displayed as
-                      read-only. Editable settings can be connected to the
-                      backend later.
+                      Platform details are currently read-only.
                     </p>
                   </div>
                 </div>
@@ -304,14 +560,17 @@ export default function AdminSettingsPage() {
                     Admin Profile
                   </h2>
                   <p className="text-sm text-gray-500 mt-1">
-                    Your current administrator account information.
+                    Update your admin name and login email.
                   </p>
                 </div>
 
-                <div className="p-6">
+                <form
+                  onSubmit={handleProfileSubmit}
+                  className="p-6"
+                >
                   <div className="flex items-center gap-4 mb-8">
                     <div className="w-16 h-16 rounded-2xl bg-blue-600 text-white flex items-center justify-center text-2xl font-bold">
-                      {admin.name.charAt(0).toUpperCase()}
+                      {(profile.name || "A").charAt(0).toUpperCase()}
                     </div>
 
                     <div>
@@ -329,30 +588,65 @@ export default function AdminSettingsPage() {
                       <label className="text-sm font-semibold text-gray-700">
                         Full Name
                       </label>
-                      <div className="mt-2 flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 bg-gray-50">
-                        <User size={18} className="text-gray-400" />
-                        <span className="text-gray-700 text-sm">
-                          {admin.name}
-                        </span>
+
+                      <div className="mt-2 relative">
+                        <User
+                          size={18}
+                          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                        />
+
+                        <input
+                          type="text"
+                          value={profile.name}
+                          onChange={(e) =>
+                            setProfile((previous) => ({
+                              ...previous,
+                              name: e.target.value,
+                            }))
+                          }
+                          required
+                          className="w-full border border-gray-200 rounded-xl pl-11 pr-4 py-3 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 text-gray-800"
+                          placeholder="Enter admin name"
+                        />
                       </div>
                     </div>
 
                     <div>
                       <label className="text-sm font-semibold text-gray-700">
-                        Email Address
+                        Email / Login Username
                       </label>
-                      <div className="mt-2 flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 bg-gray-50">
-                        <Mail size={18} className="text-gray-400" />
-                        <span className="text-gray-700 text-sm break-all">
-                          {admin.email || "Email not available"}
-                        </span>
+
+                      <div className="mt-2 relative">
+                        <Mail
+                          size={18}
+                          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                        />
+
+                        <input
+                          type="email"
+                          value={profile.email}
+                          onChange={(e) =>
+                            setProfile((previous) => ({
+                              ...previous,
+                              email: e.target.value,
+                            }))
+                          }
+                          required
+                          className="w-full border border-gray-200 rounded-xl pl-11 pr-4 py-3 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 text-gray-800"
+                          placeholder="Enter admin email"
+                        />
                       </div>
+
+                      <p className="text-xs text-gray-400 mt-2">
+                        Email change hone ke baad next login mein new email use karein.
+                      </p>
                     </div>
 
                     <div>
                       <label className="text-sm font-semibold text-gray-700">
                         Account Role
                       </label>
+
                       <div className="mt-2 flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 bg-gray-50">
                         <ShieldCheck size={18} className="text-emerald-600" />
                         <span className="text-gray-700 text-sm capitalize">
@@ -362,11 +656,19 @@ export default function AdminSettingsPage() {
                     </div>
                   </div>
 
-                  <div className="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-100 text-sm text-amber-800">
-                    Profile editing is not connected yet. These details are
-                    read from your current admin login data.
-                  </div>
-                </div>
+                  <button
+                    type="submit"
+                    disabled={profileLoading}
+                    className="mt-7 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-3 rounded-xl text-sm font-semibold transition"
+                  >
+                    {profileLoading ? (
+                      <Loader2 size={17} className="animate-spin" />
+                    ) : (
+                      <Save size={17} />
+                    )}
+                    {profileLoading ? "Saving..." : "Save Profile"}
+                  </button>
+                </form>
               </div>
             )}
 
@@ -383,38 +685,7 @@ export default function AdminSettingsPage() {
                 </div>
 
                 <div className="p-6 space-y-1">
-                  {[
-                    {
-                      key: "recharge",
-                      title: "Recharge Notifications",
-                      desc: "Recharge success, pending and failed alerts.",
-                      icon: Smartphone,
-                    },
-                    {
-                      key: "transactions",
-                      title: "Transaction Notifications",
-                      desc: "Important transaction activity alerts.",
-                      icon: Bell,
-                    },
-                    {
-                      key: "newUsers",
-                      title: "New User Notifications",
-                      desc: "Alerts when a new customer registers.",
-                      icon: User,
-                    },
-                    {
-                      key: "system",
-                      title: "System Notifications",
-                      desc: "Important platform and system alerts.",
-                      icon: Settings,
-                    },
-                    {
-                      key: "email",
-                      title: "Email Notifications",
-                      desc: "Email notification preference.",
-                      icon: Mail,
-                    },
-                  ].map((item) => {
+                  {notificationItems.map((item) => {
                     const Icon = item.icon;
 
                     return (
@@ -457,7 +728,11 @@ export default function AdminSettingsPage() {
                     onClick={saveNotifications}
                     className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl text-sm font-semibold transition"
                   >
-                    {saved ? <CheckCircle2 size={17} /> : <Save size={17} />}
+                    {saved ? (
+                      <CheckCircle2 size={17} />
+                    ) : (
+                      <Save size={17} />
+                    )}
                     {saved ? "Saved Successfully" : "Save Preferences"}
                   </button>
                 </div>
@@ -472,86 +747,51 @@ export default function AdminSettingsPage() {
                     Security Settings
                   </h2>
                   <p className="text-sm text-gray-500 mt-1">
-                    Password and account security.
+                    Change your administrator password.
                   </p>
                 </div>
 
-                <form onSubmit={handlePasswordSubmit} className="p-6">
+                <form
+                  onSubmit={handlePasswordSubmit}
+                  className="p-6"
+                >
                   <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex gap-3 mb-7">
                     <ShieldCheck size={21} className="text-blue-600 shrink-0" />
                     <p className="text-sm text-blue-800">
-                      Never share your admin password or authentication token
-                      with anyone.
+                      Your current password is verified before changing it.
+                      Never share your password or authentication token.
                     </p>
                   </div>
 
                   <div className="space-y-5">
-                    {[
-                      {
-                        key: "current",
-                        label: "Current Password",
-                      },
-                      {
-                        key: "newPassword",
-                        label: "New Password",
-                      },
-                      {
-                        key: "confirm",
-                        label: "Confirm New Password",
-                      },
-                    ].map((field) => (
-                      <div key={field.key}>
-                        <label className="text-sm font-semibold text-gray-700">
-                          {field.label}
-                        </label>
+                    <PasswordField
+                      field="current"
+                      label="Current Password"
+                    />
 
-                        <div className="relative mt-2">
-                          <Lock
-                            size={18}
-                            className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                          />
+                    <PasswordField
+                      field="newPassword"
+                      label="New Password"
+                    />
 
-                          <input
-                            type={showPassword ? "text" : "password"}
-                            value={password[field.key]}
-                            onChange={(e) =>
-                              setPassword((previous) => ({
-                                ...previous,
-                                [field.key]: e.target.value,
-                              }))
-                            }
-                            className="w-full border border-gray-200 rounded-xl pl-11 pr-12 py-3 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 text-gray-800"
-                            placeholder={`Enter ${field.label.toLowerCase()}`}
-                            required
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                          >
-                            {showPassword ? (
-                              <EyeOff size={18} />
-                            ) : (
-                              <Eye size={18} />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                    <PasswordField
+                      field="confirm"
+                      label="Confirm New Password"
+                    />
                   </div>
 
                   <button
                     type="submit"
-                    className="mt-7 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl text-sm font-semibold transition"
+                    disabled={passwordLoading}
+                    className="mt-7 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-3 rounded-xl text-sm font-semibold transition"
                   >
-                    <Lock size={17} />
-                    Change Password
+                    {passwordLoading ? (
+                      <Loader2 size={17} className="animate-spin" />
+                    ) : (
+                      <Lock size={17} />
+                    )}
+                    {passwordLoading ? "Updating..." : "Change Password"}
                   </button>
-
-                  <p className="text-xs text-gray-400 mt-4">
-                    Password update is pending backend API integration.
-                  </p>
                 </form>
               </div>
             )}
@@ -628,15 +868,12 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             )}
-
           </section>
         </div>
 
-        {/* FOOTER */}
         <div className="py-7 text-center text-xs text-gray-400">
           © 2026 Maxpay. All rights reserved.
         </div>
-
       </div>
     </main>
   );
