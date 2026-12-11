@@ -511,44 +511,23 @@ export default function WalletPage() {
             </div>
           )}
 
-          {/* WALLET BALANCE + COMMISSION */}
-<section className="mb-5 rounded-2xl bg-gradient-to-r from-blue-700 to-indigo-700 p-5 sm:p-7">
+          {/* WALLET BALANCE */}
+          <section className="mb-5 rounded-2xl bg-gradient-to-r from-blue-700 to-indigo-700 p-5 sm:p-7">
+            <div className="flex items-center gap-2 text-blue-100">
+              <Wallet size={22} />
+              <span className="text-sm font-medium">
+                Available Balance
+              </span>
+            </div>
 
-  {/* AVAILABLE BALANCE */}
-  <div className="flex items-center gap-2 text-blue-100">
-    <Wallet size={22} />
-    <span className="text-sm font-medium">
-      Available Balance
-    </span>
-  </div>
+            <h2 className="mt-3 break-all text-4xl font-bold sm:text-5xl">
+              ₹{formatMoney(balance)}
+            </h2>
 
-  <h2 className="mt-3 break-all text-4xl font-bold sm:text-5xl">
-    ₹{formatMoney(balance)}
-  </h2>
-
-  <p className="mt-2 text-xs text-blue-100">
-    Your current wallet balance
-  </p>
-
-  {/* TOTAL COMMISSION */}
-  <div className="mt-5 rounded-xl border border-white/20 bg-white/10 p-4">
-    <div className="flex items-center gap-2 text-blue-100">
-      <BadgePercent size={20} />
-      <span className="text-sm font-medium">
-        Total Commission Earned
-      </span>
-    </div>
-
-    <h3 className="mt-2 text-2xl font-bold text-emerald-300">
-      ₹{formatMoney(totals.totalCommission)}
-    </h3>
-
-    <p className="mt-1 text-xs text-blue-100">
-      Your total wallet commission
-    </p>
-  </div>
-
-</section>
+            <p className="mt-2 text-xs text-blue-100">
+              Your current wallet balance
+            </p>
+          </section>
 
           {/* SUMMARY */}
           <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
