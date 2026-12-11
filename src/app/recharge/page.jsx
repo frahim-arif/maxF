@@ -888,9 +888,9 @@ await fetchWalletBalance();
         </header>
 
         {/* Demo Notice */}
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+        {/* <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
           <ShieldCheck className="text-amber-400 shrink-0 mt-0.5" size={20} />
-          {/* <div>
+          <div>
             <p className="text-sm font-bold text-amber-300">
               Demo Recharge Catalogue
             </p>
@@ -899,8 +899,8 @@ await fetchWalletBalance();
               Actual operator tariffs, benefits and SIM recharge are not
               connected in this demo.
             </p>
-          </div> */}
-        </div>
+          </div>
+        </div> */}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mt-7">
           {/* Recharge Form */}
